@@ -1,0 +1,2407 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#101418">
+<title>Calisthenics Trainer</title>
+<!--
+  Calisthenics Trainer PWA — PASS 1: Data & Engine only.
+  No UI in this pass. Open the console to see the engine self-test.
+  Pass 2 will layer the 5-tab UI on top of these structures.
+-->
+<style>
+/* =========================================================================
+   THEME TOKENS — all colors and theme values as CSS custom properties
+   ========================================================================= */
+:root {
+  color-scheme: light dark;
+  --bg:        #F2F4F6;
+  --surface:   #FFFFFF;
+  --surface2:  #E9EDF1;
+  --text:      #15202B;
+  --text-dim:  #5A6B7B;
+  --line:      #D7DEE5;
+  --accent:    #B3700E;   /* work / primary — amber, darkened for light bg */
+  --accent-soft: #F4E3C4;
+  --rest:      #1F7A8C;   /* rest timers — teal */
+  --rest-soft: #D2E8ED;
+  --ok:        #2E7D4F;
+  --warn:      #B3700E;
+  --danger:    #B3261E;
+  --radius:    14px;
+  --radius-sm: 9px;
+  --nav-h:     56px;
+  --shadow:    0 1px 3px rgba(21,32,43,.08);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg:        #0E1216;
+    --surface:   #171D24;
+    --surface2:  #212A33;
+    --text:      #E8EDF2;
+    --text-dim:  #8A99A8;
+    --line:      #2A343F;
+    --accent:    #F0A93B;
+    --accent-soft: #3A2E17;
+    --rest:      #4FB3C5;
+    --rest-soft: #15333A;
+    --ok:        #5BBF8A;
+    --warn:      #F0A93B;
+    --danger:    #E5685F;
+    --shadow:    none;
+  }
+}
+
+/* ===== Base ===== */
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.45;
+}
+button { font: inherit; color: inherit; }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible,
+[tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}
+
+/* ===== App shell ===== */
+.app {
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 16px 16px calc(var(--nav-h) + env(safe-area-inset-bottom) + 24px);
+  min-height: 100dvh;
+}
+.tab-head { margin: 6px 2px 14px; }
+.tab-head h1 { font-size: 26px; font-weight: 800; letter-spacing: -.02em; margin: 0; }
+.tab-head .sub { color: var(--text-dim); font-size: 14px; margin-top: 2px; }
+.eyebrow {
+  font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+/* ===== Bottom nav ===== */
+.nav {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 50;
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.nav-inner { max-width: 480px; margin: 0 auto; display: flex; }
+.nav button {
+  flex: 1; height: var(--nav-h);
+  background: none; border: 0; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  color: var(--text-dim); font-size: 10px; font-weight: 600; letter-spacing: .02em;
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+}
+.nav button svg { width: 22px; height: 22px; }
+.nav button.active { color: var(--accent); }
+
+/* ===== Cards & lists ===== */
+.card {
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 16px; margin-bottom: 14px; box-shadow: var(--shadow);
+}
+.quote-card { position: relative; padding-top: 22px; }
+.quote-mark {
+  position: absolute; top: 2px; left: 12px;
+  font-size: 44px; font-weight: 800; color: var(--accent); opacity: .35; line-height: 1;
+}
+.quote-text { font-size: 16px; font-weight: 600; font-style: italic; }
+.quote-author { color: var(--text-dim); font-size: 13px; margin-top: 6px; }
+
+.x-row {
+  display: flex; align-items: center; gap: 10px;
+  padding: 9px 0; border-top: 1px solid var(--line);
+}
+.x-row:first-of-type { border-top: 0; }
+.x-emoji { font-size: 20px; width: 28px; text-align: center; flex: none; }
+.x-name { flex: 1; font-weight: 600; font-size: 15px; }
+.x-rx { color: var(--text-dim); font-size: 13px; font-variant-numeric: tabular-nums; }
+
+.meta-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 4px; }
+.chip {
+  display: inline-flex; align-items: center; gap: 4px;
+  background: var(--surface2); border-radius: 99px;
+  padding: 3px 10px; font-size: 12px; font-weight: 600; color: var(--text-dim);
+}
+.chip.warn { color: var(--warn); background: var(--accent-soft); }
+.chip svg { width: 13px; height: 13px; }
+
+/* ===== Buttons ===== */
+.btn {
+  display: block; width: 100%; border: 0; border-radius: var(--radius-sm);
+  padding: 14px; font-size: 16px; font-weight: 700; cursor: pointer;
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+.btn-primary { background: var(--accent); color: #14100A; }
+.btn-secondary { background: var(--surface2); color: var(--text); }
+.btn-ghost { background: none; color: var(--text-dim); font-weight: 600; font-size: 14px; padding: 10px; }
+.btn-row { display: flex; gap: 10px; margin-top: 12px; }
+.btn-row .btn { margin: 0; }
+
+/* ===== Segmented & switches ===== */
+.seg { display: flex; background: var(--surface2); border-radius: var(--radius-sm); padding: 3px; gap: 3px; }
+.seg button {
+  flex: 1; border: 0; background: none; padding: 9px 4px; border-radius: 7px;
+  font-size: 13px; font-weight: 600; color: var(--text-dim); cursor: pointer;
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+}
+.seg button.on { background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
+
+.switch-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 11px 0; border-top: 1px solid var(--line);
+}
+.switch-row:first-child { border-top: 0; }
+.switch-label { font-weight: 600; font-size: 15px; }
+.switch-note { color: var(--text-dim); font-size: 12px; }
+.switch {
+  position: relative; width: 46px; height: 28px; flex: none;
+  border-radius: 99px; border: 0; cursor: pointer;
+  background: var(--surface2); transition: background .15s;
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+}
+.switch::after {
+  content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px;
+  border-radius: 50%; background: var(--surface); box-shadow: 0 1px 2px rgba(0,0,0,.25);
+  transition: transform .15s;
+}
+.switch.on { background: var(--accent); }
+.switch.on::after { transform: translateX(18px); }
+.switch:disabled { opacity: .55; cursor: default; }
+
+/* ===== Inputs ===== */
+input[type="text"], textarea, select {
+  width: 100%; background: var(--surface2); color: var(--text);
+  border: 1px solid var(--line); border-radius: var(--radius-sm);
+  padding: 10px 12px; font: inherit; font-size: 15px;
+}
+textarea { min-height: 90px; resize: vertical; }
+.inline-add { display: flex; gap: 8px; margin-top: 8px; }
+.inline-add input { flex: 1; }
+.inline-add button { flex: none; width: 78px; }
+.kbell-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.kbell-chips .chip button { background: none; border: 0; padding: 0 0 0 4px; cursor: pointer; color: inherit; font-weight: 800; }
+
+/* ===== Session player ===== */
+.player { text-align: center; }
+.phase-track { display: flex; gap: 6px; margin-bottom: 14px; }
+.phase-track span { flex: 1; height: 4px; border-radius: 2px; background: var(--surface2); }
+.phase-track span.done { background: var(--accent); }
+.phase-track span.now  { background: var(--accent); opacity: .5; }
+.player .x-big-emoji { font-size: 44px; margin: 4px 0; }
+.player h2 { font-size: 24px; font-weight: 800; letter-spacing: -.02em; margin: 2px 0 4px; }
+.player .cue-list { text-align: left; margin: 12px auto 0; max-width: 340px; padding-left: 20px; color: var(--text-dim); font-size: 14px; }
+.player .cue-list li { margin: 4px 0; }
+.diff-dots { display: inline-flex; gap: 4px; }
+.diff-dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--surface2); }
+.diff-dots i.on { background: var(--accent); }
+
+.ring-wrap { margin: 14px auto 6px; width: 196px; height: 196px; position: relative; }
+.ring-wrap svg { transform: rotate(-90deg); }
+.ring-bg { stroke: var(--surface2); }
+.ring-fg { stroke: var(--accent); transition: stroke .2s; }
+.ring-wrap.resting .ring-fg { stroke: var(--rest); }
+.ring-center {
+  position: absolute; inset: 0; display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+}
+.clock { font-size: 44px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.clock-label { font-size: 12px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--text-dim); }
+.rep-display { margin: 22px 0 10px; }
+.rep-display .n { font-size: 64px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; }
+.rep-display .l { color: var(--text-dim); font-weight: 700; font-size: 13px; letter-spacing: .1em; text-transform: uppercase; }
+.set-ind { font-size: 14px; font-weight: 700; color: var(--text-dim); margin-top: 6px; }
+
+/* ===== Library ===== */
+.filter-bar { display: flex; gap: 8px; margin-bottom: 12px; }
+.filter-bar select { flex: 1; font-size: 13px; padding: 8px 8px; }
+.lib-card { padding: 0; overflow: hidden; }
+.lib-head {
+  width: 100%; display: flex; align-items: center; gap: 10px;
+  background: none; border: 0; padding: 13px 14px; text-align: left; cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.lib-body { padding: 0 14px 14px; border-top: 1px solid var(--line); }
+.lib-body p { font-size: 14px; color: var(--text-dim); margin: 10px 0; }
+.lib-sec { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-dim); margin: 12px 0 4px; }
+.var-links { display: flex; gap: 8px; flex-wrap: wrap; }
+.var-links button {
+  background: var(--surface2); border: 0; border-radius: 99px; padding: 6px 12px;
+  font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.warn-ic { color: var(--warn); display: inline-flex; vertical-align: -2px; }
+.warn-ic svg { width: 16px; height: 16px; }
+
+/* ===== Progress ===== */
+.stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.stat { background: var(--surface2); border-radius: var(--radius-sm); padding: 12px; }
+.stat .v { font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.stat .k { font-size: 12px; color: var(--text-dim); font-weight: 600; }
+.bars { width: 100%; height: auto; display: block; }
+.bars .bar { fill: var(--accent); }
+.bars .bar.dim { fill: var(--surface2); }
+.bars text { fill: var(--text-dim); font-size: 8px; font-weight: 600; }
+.heat { display: flex; flex-wrap: wrap; gap: 8px; }
+.heat .chip { color: var(--text); }
+.hbar-row { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+.hbar-row .hl { width: 92px; flex: none; font-size: 12px; font-weight: 600; color: var(--text-dim); text-align: right; }
+.hbar-row .ht { flex: 1; height: 10px; background: var(--surface2); border-radius: 5px; overflow: hidden; }
+.hbar-row .hf { height: 100%; background: var(--accent); border-radius: 5px; }
+.hbar-row .hv { width: 26px; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--text-dim); }
+
+/* ===== Onboarding ===== */
+.onb { max-width: 480px; margin: 0 auto; padding: 28px 20px calc(env(safe-area-inset-bottom) + 24px); min-height: 100dvh; display: flex; flex-direction: column; }
+.onb-dots { display: flex; gap: 6px; justify-content: center; margin-bottom: 22px; }
+.onb-dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--surface2); }
+.onb-dots i.on { background: var(--accent); }
+.onb h1 { font-size: 28px; font-weight: 800; letter-spacing: -.02em; margin: 8px 0; }
+.onb .lead { color: var(--text-dim); font-size: 15px; margin-bottom: 18px; }
+.onb-body { flex: 1; }
+.onb-foot { margin-top: 18px; }
+.choice-list { display: flex; flex-direction: column; gap: 10px; }
+.choice {
+  text-align: left; background: var(--surface); border: 2px solid var(--line);
+  border-radius: var(--radius); padding: 14px; cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.choice.on { border-color: var(--accent); }
+.choice .t { font-weight: 700; font-size: 16px; }
+.choice .d { color: var(--text-dim); font-size: 13px; margin-top: 2px; }
+
+/* ===== Sheet (swap) ===== */
+.sheet-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 90; }
+.sheet {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 91;
+  background: var(--surface); border-radius: 18px 18px 0 0;
+  max-width: 480px; margin: 0 auto; max-height: 70dvh; overflow-y: auto;
+  padding: 16px 16px calc(env(safe-area-inset-bottom) + 16px);
+}
+.sheet h3 { margin: 0 0 8px; font-size: 17px; }
+.sheet .x-row { cursor: pointer; }
+.visually-hidden {
+  position: absolute; width: 1px; height: 1px; margin: -1px;
+  clip: rect(0 0 0 0); overflow: hidden; white-space: nowrap;
+}
+.notice { color: var(--text-dim); font-size: 13px; }
+</style>
+</head>
+<body>
+<div id="app" class="app" role="main"></div>
+<nav class="nav" id="nav" aria-label="Main navigation" hidden>
+  <div class="nav-inner" id="nav-inner"></div>
+</nav>
+
+<script>
+'use strict';
+
+const DEBUG = false;   // set true to run the Pass 1 engine self-test in the console
+
+/* =========================================================================
+   SECTION 1 — MOTIVATIONAL QUOTES (20)
+   Date-seeded selection: same quote all day, new quote each day.
+   ========================================================================= */
+
+const QUOTES = [
+  { text: "The only bad workout is the one that didn't happen.", author: null },
+  { text: "Strength doesn't come from what you can do. It comes from overcoming the things you once thought you couldn't.", author: "Rikki Rogers" },
+  { text: "You don't have to be great to start, but you have to start to be great.", author: "Zig Ziglar" },
+  { text: "It never gets easier. You just get stronger.", author: null },
+  { text: "The pain you feel today will be the strength you feel tomorrow.", author: null },
+  { text: "Discipline is choosing between what you want now and what you want most.", author: null },
+  { text: "Take care of your body. It's the only place you have to live.", author: "Jim Rohn" },
+  { text: "Success isn't always about greatness. It's about consistency.", author: "Dwayne Johnson" },
+  { text: "Your body can stand almost anything. It's your mind you have to convince.", author: null },
+  { text: "Fall seven times, stand up eight.", author: "Japanese proverb" },
+  { text: "Sweat is just your effort made visible.", author: null },
+  { text: "You won't always be motivated. That's why you learn to be disciplined.", author: null },
+  { text: "Small daily improvements are the key to staggering long-term results.", author: null },
+  { text: "The hardest lift of all is lifting yourself off the couch.", author: null },
+  { text: "Don't count the days. Make the days count.", author: "Muhammad Ali" },
+  { text: "A river cuts through rock not because of its power, but because of its persistence.", author: "Jim Watkins" },
+  { text: "Showing up is the whole battle. The reps are just the victory lap.", author: null },
+  { text: "Do something today that your future self will thank you for.", author: null },
+  { text: "You are one workout away from a better mood.", author: null },
+  { text: "Slow progress is still progress. Standing still is the only failure.", author: null }
+];
+
+/* =========================================================================
+   SECTION 2 — EXERCISE DATABASE (50 exercises)
+   Fields per spec:
+   id, name, emoji, category, primaryMuscles, secondaryMuscles, difficulty,
+   equipment, jointStress, duration (sec) | reps, restSeconds, description,
+   formCues, easierVariation, harderVariation
+   ========================================================================= */
+
+const EXERCISES = [
+
+  /* ---------- WARM-UP / MOBILITY (8) ---------- */
+  {
+    id: "arm-circles", name: "Arm Circles", emoji: "🌀", category: "warmup",
+    primaryMuscles: ["shoulders"], secondaryMuscles: ["upper_back"],
+    difficulty: 1, equipment: "bodyweight", jointStress: [],
+    duration: 30, reps: null, restSeconds: 10,
+    description: "Sweep both arms in wide circles, forward then backward, to wake up the shoulder joints and increase blood flow.",
+    formCues: ["Keep arms straight but relaxed", "Start small and grow the circles", "Switch direction halfway through"],
+    easierVariation: null, harderVariation: null
+  },
+  {
+    id: "leg-swings", name: "Leg Swings", emoji: "🦵", category: "warmup",
+    primaryMuscles: ["hip_flexors", "hamstrings"], secondaryMuscles: ["glutes"],
+    difficulty: 1, equipment: "bodyweight", jointStress: [],
+    duration: 40, reps: null, restSeconds: 10,
+    description: "Hold a wall for balance and swing one leg forward and back like a pendulum, then switch legs.",
+    formCues: ["Keep torso tall and still", "Let the leg swing loosely", "Equal time per leg"],
+    easierVariation: null, harderVariation: null
+  },
+  {
+    id: "hip-circles", name: "Hip Circles", emoji: "⭕", category: "warmup",
+    primaryMuscles: ["hips", "glutes"], secondaryMuscles: ["lower_back"],
+    difficulty: 1, equipment: "bodyweight", jointStress: [],
+    duration: 30, reps: null, restSeconds: 10,
+    description: "Hands on hips, draw large slow circles with your pelvis to mobilize the hip joints and lower spine.",
+    formCues: ["Keep feet planted shoulder-width", "Move slowly and smoothly", "Reverse direction halfway"],
+    easierVariation: null, harderVariation: null
+  },
+  {
+    id: "cat-cow", name: "Cat-Cow", emoji: "🐈", category: "warmup",
+    primaryMuscles: ["spine", "lower_back"], secondaryMuscles: ["core", "neck"],
+    difficulty: 1, equipment: "bodyweight", jointStress: ["wrists"],
+    duration: 45, reps: null, restSeconds: 10,
+    description: "On all fours, alternate between arching the spine upward (cat) and dipping it downward (cow) with your breath.",
+    formCues: ["Exhale into cat, inhale into cow", "Move one vertebra at a time", "Keep wrists under shoulders"],
+    easierVariation: null, harderVariation: null
+  },
+  {
+    id: "thoracic-rotation", name: "Thoracic Rotation", emoji: "🔄", category: "warmup",
+    primaryMuscles: ["upper_back", "spine"], secondaryMuscles: ["shoulders", "core"],
+    difficulty: 1, equipment: "bodyweight", jointStress: ["wrists"],
+    duration: 40, reps: null, restSeconds: 10,
+    description: "From all fours, place one hand behind your head and rotate that elbow toward the ceiling, opening the upper back. Switch sides halfway.",
+    formCues: ["Follow your elbow with your eyes", "Keep hips square to the floor", "Rotate from the mid-back, not the neck"],
+    easierVariation: null, harderVariation: null
+  },
+  {
+    id: "ankle-circles", name: "Ankle Circles", emoji: "🦶", category: "warmup",
+    primaryMuscles: ["ankles", "calves"], secondaryMuscles: [],
+    difficulty: 1, equipment: "bodyweight", jointStress: [],
+    duration: 30, reps: null, restSeconds: 10,
+    description: "Lift one foot and trace slow circles with the toes to prepare ankles for squats and lunges. Switch feet halfway.",
+    formCues: ["Make the circles as large as possible", "Both directions on each foot", "Hold something for balance if needed"],
+    easierVariation: null, harderVariation: null
+  },
+  {
+    id: "shoulder-rolls", name: "Shoulder Rolls", emoji: "🌊", category: "warmup",
+    primaryMuscles: ["shoulders", "traps"], secondaryMuscles: ["neck"],
+    difficulty: 1, equipment: "bodyweight", jointStress: [],
+    duration: 30, reps: null, restSeconds: 10,
+    description: "Roll both shoulders up, back, and down in big slow circles to release neck tension and prep pressing movements.",
+    formCues: ["Exaggerate the full range", "Keep arms hanging relaxed", "Reverse direction halfway"],
+    easierVariation: null, harderVariation: null
+  },
+  {
+    id: "march-in-place", name: "March in Place", emoji: "🥁", category: "warmup",
+    primaryMuscles: ["hip_flexors", "quads"], secondaryMuscles: ["calves", "core"],
+    difficulty: 1, equipment: "bodyweight", jointStress: [],
+    duration: 60, reps: null, restSeconds: 10,
+    description: "March on the spot with high knees and swinging arms to raise heart rate and warm the whole body.",
+    formCues: ["Drive knees to hip height", "Swing opposite arm to leg", "Stay light on your feet"],
+    easierVariation: null, harderVariation: null
+  },
+
+  /* ---------- PUSH (9) ---------- */
+  {
+    id: "wall-push-up", name: "Wall Push-Up", emoji: "🧱", category: "push",
+    primaryMuscles: ["chest"], secondaryMuscles: ["triceps", "shoulders"],
+    difficulty: 1, equipment: "bodyweight", jointStress: ["wrists"],
+    duration: null, reps: 12, restSeconds: 45,
+    description: "Standing push-up against a wall — the gentlest entry point to pressing strength.",
+    formCues: ["Body in one straight line", "Elbows at 45° from torso", "Control the return to the wall"],
+    easierVariation: null, harderVariation: "knee-push-up"
+  },
+  {
+    id: "knee-push-up", name: "Knee Push-Up", emoji: "🦵", category: "push",
+    primaryMuscles: ["chest"], secondaryMuscles: ["triceps", "shoulders", "core"],
+    difficulty: 1, equipment: "bodyweight", jointStress: ["wrists"],
+    duration: null, reps: 10, restSeconds: 60,
+    description: "Push-up performed from the knees, reducing the load while keeping the same pressing pattern.",
+    formCues: ["Straight line from knees to head", "Chest leads the descent", "Squeeze glutes to keep hips from sagging"],
+    easierVariation: "wall-push-up", harderVariation: "push-up"
+  },
+  {
+    id: "push-up", name: "Push-Up", emoji: "💪", category: "push",
+    primaryMuscles: ["chest"], secondaryMuscles: ["triceps", "shoulders", "core"],
+    difficulty: 2, equipment: "bodyweight", jointStress: ["wrists", "shoulders"],
+    duration: null, reps: 10, restSeconds: 60,
+    description: "The classic horizontal press: lower the chest to just above the floor and press back up with a rigid body line.",
+    formCues: ["Hands under shoulders", "Brace core, squeeze glutes", "Full range — chest near the floor"],
+    easierVariation: "knee-push-up", harderVariation: "decline-push-up"
+  },
+  {
+    id: "wide-push-up", name: "Wide Push-Up", emoji: "↔️", category: "push",
+    primaryMuscles: ["chest"], secondaryMuscles: ["shoulders", "triceps"],
+    difficulty: 2, equipment: "bodyweight", jointStress: ["wrists", "shoulders"],
+    duration: null, reps: 10, restSeconds: 60,
+    description: "Push-up with hands set wider than shoulders, shifting emphasis to the outer chest.",
+    formCues: ["Hands ~1.5x shoulder width", "Don't let elbows flare past 60°", "Keep the body line rigid"],
+    easierVariation: "push-up", harderVariation: "decline-push-up"
+  },
+  {
+    id: "diamond-push-up", name: "Diamond Push-Up", emoji: "💎", category: "push",
+    primaryMuscles: ["triceps"], secondaryMuscles: ["chest", "shoulders", "core"],
+    difficulty: 3, equipment: "bodyweight", jointStress: ["wrists", "shoulders"],
+    duration: null, reps: 8, restSeconds: 75,
+    description: "Push-up with thumbs and index fingers forming a diamond under the chest — a heavy triceps emphasis.",
+    formCues: ["Hands directly under sternum", "Elbows track close to ribs", "Lower until chest touches hands"],
+    easierVariation: "push-up", harderVariation: "pike-push-up"
+  },
+  {
+    id: "pike-push-up", name: "Pike Push-Up", emoji: "⛰️", category: "push",
+    primaryMuscles: ["shoulders"], secondaryMuscles: ["triceps", "upper_back"],
+    difficulty: 3, equipment: "bodyweight", jointStress: ["wrists", "shoulders"],
+    duration: null, reps: 8, restSeconds: 75,
+    description: "From a hips-high pike position, lower the crown of the head toward the floor — a vertical pressing builder.",
+    formCues: ["Hips stay high throughout", "Head travels in front of hands", "Press back to the pike, not forward"],
+    easierVariation: "push-up", harderVariation: null
+  },
+  {
+    id: "decline-push-up", name: "Decline Push-Up", emoji: "📐", category: "push",
+    primaryMuscles: ["chest", "shoulders"], secondaryMuscles: ["triceps", "core"],
+    difficulty: 3, equipment: "bodyweight", jointStress: ["wrists", "shoulders"],
+    duration: null, reps: 8, restSeconds: 75,
+    description: "Push-up with feet elevated on a chair or step, loading the upper chest and shoulders more heavily.",
+    formCues: ["Higher feet = harder", "Don't let hips pike or sag", "Hands slightly ahead of shoulders"],
+    easierVariation: "push-up", harderVariation: "pike-push-up"
+  },
+  {
+    id: "dip", name: "Dip", emoji: "🤸", category: "push",
+    primaryMuscles: ["triceps", "chest"], secondaryMuscles: ["shoulders"],
+    difficulty: 3, equipment: "dip_bars", jointStress: ["shoulders", "wrists"],
+    duration: null, reps: 6, restSeconds: 90,
+    description: "On parallel bars, lower until the upper arms are parallel to the floor, then press back to lockout.",
+    formCues: ["Shoulders down away from ears", "Slight forward lean", "Stop at 90° elbows if shoulders complain"],
+    easierVariation: "push-up", harderVariation: "ring-push-up"
+  },
+  {
+    id: "ring-push-up", name: "Ring Push-Up", emoji: "💍", category: "push",
+    primaryMuscles: ["chest"], secondaryMuscles: ["triceps", "shoulders", "core"],
+    difficulty: 3, equipment: "rings", jointStress: ["wrists", "shoulders"],
+    duration: null, reps: 6, restSeconds: 90,
+    description: "Push-up on gymnastic rings — the instability demands far more stabilizer and core work than the floor version.",
+    formCues: ["Rings turned slightly out at top", "Keep rings close to the torso", "Move slowly to control the wobble"],
+    easierVariation: "push-up", harderVariation: null
+  },
+
+  /* ---------- PULL (6) ---------- */
+  {
+    id: "dead-hang", name: "Dead Hang", emoji: "🦍", category: "pull",
+    primaryMuscles: ["forearms", "lats"], secondaryMuscles: ["shoulders", "core"],
+    difficulty: 1, equipment: "pullup_bar", jointStress: ["shoulders"],
+    duration: 25, reps: null, restSeconds: 60,
+    description: "Hang from the bar with straight arms — builds grip strength and decompresses the spine.",
+    formCues: ["Full grip, thumbs wrapped", "Shoulders active, not shrugged to ears", "Breathe slowly through the hold"],
+    easierVariation: null, harderVariation: "scapular-pull"
+  },
+  {
+    id: "scapular-pull", name: "Scapular Pull", emoji: "🪽", category: "pull",
+    primaryMuscles: ["lats", "upper_back"], secondaryMuscles: ["forearms"],
+    difficulty: 1, equipment: "pullup_bar", jointStress: ["shoulders"],
+    duration: null, reps: 8, restSeconds: 60,
+    description: "From a dead hang, pull the shoulder blades down and together without bending the elbows — the foundation of every pull-up.",
+    formCues: ["Arms stay straight", "Imagine putting shoulder blades in back pockets", "Pause 1 second at the top"],
+    easierVariation: "dead-hang", harderVariation: "australian-row"
+  },
+  {
+    id: "australian-row", name: "Australian Row", emoji: "🇦🇺", category: "pull",
+    primaryMuscles: ["lats", "upper_back"], secondaryMuscles: ["biceps", "core"],
+    difficulty: 2, equipment: "pullup_bar", jointStress: ["shoulders"],
+    duration: null, reps: 8, restSeconds: 75,
+    description: "Body row under a low bar: heels on the floor, pull the chest to the bar with a rigid plank-straight body.",
+    formCues: ["Squeeze shoulder blades at the top", "Body straight as a board", "Lower with control, no dropping"],
+    easierVariation: "scapular-pull", harderVariation: "pull-up"
+  },
+  {
+    id: "ring-row", name: "Ring Row", emoji: "🛟", category: "pull",
+    primaryMuscles: ["lats", "upper_back"], secondaryMuscles: ["biceps", "core", "forearms"],
+    difficulty: 2, equipment: "rings", jointStress: ["shoulders"],
+    duration: null, reps: 8, restSeconds: 75,
+    description: "Row on rings — adjustable difficulty by walking the feet forward or back, with a natural wrist rotation.",
+    formCues: ["Rotate rings as you pull", "Pull rings to lower ribs", "Walk feet forward to make it harder"],
+    easierVariation: "australian-row", harderVariation: "pull-up"
+  },
+  {
+    id: "chin-up", name: "Chin-Up", emoji: "🙋", category: "pull",
+    primaryMuscles: ["biceps", "lats"], secondaryMuscles: ["upper_back", "core", "forearms"],
+    difficulty: 3, equipment: "pullup_bar", jointStress: ["shoulders"],
+    duration: null, reps: 5, restSeconds: 90,
+    description: "Underhand-grip pull to get the chin over the bar — slightly more bicep-driven than the pull-up.",
+    formCues: ["Palms facing you, shoulder width", "Start each rep from a full hang", "Chin clears the bar without reaching"],
+    easierVariation: "australian-row", harderVariation: "pull-up"
+  },
+  {
+    id: "pull-up", name: "Pull-Up", emoji: "🆙", category: "pull",
+    primaryMuscles: ["lats"], secondaryMuscles: ["biceps", "upper_back", "core", "forearms"],
+    difficulty: 3, equipment: "pullup_bar", jointStress: ["shoulders"],
+    duration: null, reps: 5, restSeconds: 90,
+    description: "The king of upper-body pulling: overhand grip, pull from a dead hang until the chin clears the bar.",
+    formCues: ["Lead with the chest, not the chin", "No kipping — strict and slow", "Full extension at the bottom of each rep"],
+    easierVariation: "chin-up", harderVariation: null
+  },
+
+  /* ---------- LEGS (10) ---------- */
+  {
+    id: "sit-to-stand", name: "Sit-to-Stand", emoji: "🪑", category: "legs",
+    primaryMuscles: ["quads", "glutes"], secondaryMuscles: ["hamstrings", "core"],
+    difficulty: 1, equipment: "bodyweight", jointStress: ["knees"],
+    duration: null, reps: 10, restSeconds: 45,
+    description: "Stand up from a chair without using your hands, then sit back down with control — the squat pattern made approachable.",
+    formCues: ["Feet flat, shoulder width", "Lean forward slightly to stand", "Lower slowly, don't drop into the seat"],
+    easierVariation: null, harderVariation: "bodyweight-squat"
+  },
+  {
+    id: "bodyweight-squat", name: "Bodyweight Squat", emoji: "🏋️", category: "legs",
+    primaryMuscles: ["quads", "glutes"], secondaryMuscles: ["hamstrings", "core", "calves"],
+    difficulty: 1, equipment: "bodyweight", jointStress: ["knees"],
+    duration: null, reps: 12, restSeconds: 60,
+    description: "The foundational lower-body movement: sit the hips back and down until thighs are at least parallel, then drive up.",
+    formCues: ["Knees track over toes", "Chest proud, heels planted", "Hips below parallel if mobility allows"],
+    easierVariation: "sit-to-stand", harderVariation: "split-squat"
+  },
+  {
+    id: "split-squat", name: "Split Squat", emoji: "🚦", category: "legs",
+    primaryMuscles: ["quads", "glutes"], secondaryMuscles: ["hamstrings", "core"],
+    difficulty: 2, equipment: "bodyweight", jointStress: ["knees"],
+    duration: null, reps: 8, restSeconds: 75,
+    description: "Static lunge stance: lower the back knee toward the floor and drive up through the front heel. Switch legs each set.",
+    formCues: ["Long stance, torso upright", "Back knee hovers just off the floor", "Front knee stays over the ankle"],
+    easierVariation: "bodyweight-squat", harderVariation: "reverse-lunge"
+  },
+  {
+    id: "reverse-lunge", name: "Reverse Lunge", emoji: "🔙", category: "legs",
+    primaryMuscles: ["glutes", "quads"], secondaryMuscles: ["hamstrings", "core"],
+    difficulty: 2, equipment: "bodyweight", jointStress: ["knees"],
+    duration: null, reps: 10, restSeconds: 75,
+    description: "Step backward into a lunge and return — easier on the knees than forward lunges while training balance.",
+    formCues: ["Step back, not down", "Both knees bend to 90°", "Push through the front heel to return"],
+    easierVariation: "split-squat", harderVariation: "lateral-lunge"
+  },
+  {
+    id: "lateral-lunge", name: "Lateral Lunge", emoji: "↩️", category: "legs",
+    primaryMuscles: ["glutes", "quads", "adductors"], secondaryMuscles: ["hamstrings", "core"],
+    difficulty: 2, equipment: "bodyweight", jointStress: ["knees"],
+    duration: null, reps: 8, restSeconds: 75,
+    description: "Step wide to the side, sitting into one hip while the other leg stays straight — trains the often-neglected lateral plane.",
+    formCues: ["Sit back into the bending hip", "Straight leg's foot stays flat", "Chest up, push off to return"],
+    easierVariation: "reverse-lunge", harderVariation: null
+  },
+  {
+    id: "glute-bridge", name: "Glute Bridge", emoji: "🌉", category: "legs",
+    primaryMuscles: ["glutes"], secondaryMuscles: ["hamstrings", "core", "lower_back"],
+    difficulty: 1, equipment: "bodyweight", jointStress: [],
+    duration: null, reps: 12, restSeconds: 45,
+    description: "Lying on your back with knees bent, drive the hips to the ceiling and squeeze the glutes hard at the top.",
+    formCues: ["Drive through the heels", "Squeeze glutes 2 seconds at top", "Ribs down — don't arch the lower back"],
+    easierVariation: null, harderVariation: "single-leg-glute-bridge"
+  },
+  {
+    id: "single-leg-glute-bridge", name: "Single-Leg Glute Bridge", emoji: "🦩", category: "legs",
+    primaryMuscles: ["glutes", "hamstrings"], secondaryMuscles: ["core", "lower_back"],
+    difficulty: 2, equipment: "bodyweight", jointStress: [],
+    duration: null, reps: 8, restSeconds: 60,
+    description: "Glute bridge with one leg extended — doubles the load and exposes side-to-side strength gaps. Switch legs each set.",
+    formCues: ["Hips stay level, don't tilt", "Extended leg in line with the body", "Pause at the top of every rep"],
+    easierVariation: "glute-bridge", harderVariation: null
+  },
+  {
+    id: "step-up", name: "Step-Up", emoji: "🪜", category: "legs",
+    primaryMuscles: ["quads", "glutes"], secondaryMuscles: ["hamstrings", "calves", "core"],
+    difficulty: 2, equipment: "bodyweight", jointStress: ["knees"],
+    duration: null, reps: 8, restSeconds: 60,
+    description: "Step onto a sturdy knee-height surface, driving through the top heel without pushing off the bottom foot. Alternate legs.",
+    formCues: ["Whole foot on the step", "Top leg does all the work", "Control the descent"],
+    easierVariation: "bodyweight-squat", harderVariation: "split-squat"
+  },
+  {
+    id: "wall-sit", name: "Wall Sit", emoji: "🧘", category: "legs",
+    primaryMuscles: ["quads"], secondaryMuscles: ["glutes", "core"],
+    difficulty: 2, equipment: "bodyweight", jointStress: ["knees"],
+    duration: 40, reps: null, restSeconds: 60,
+    description: "Hold an invisible chair against the wall, thighs parallel to the floor — a pure isometric quad burner.",
+    formCues: ["Knees at 90°, over ankles", "Back flat against the wall", "Hands off the thighs"],
+    easierVariation: "sit-to-stand", harderVariation: "bodyweight-squat"
+  },
+  {
+    id: "goblet-squat", name: "Goblet Squat", emoji: "🏆", category: "legs",
+    primaryMuscles: ["quads", "glutes"], secondaryMuscles: ["hamstrings", "core", "upper_back"],
+    difficulty: 2, equipment: "kettlebell", jointStress: ["knees"],
+    duration: null, reps: 10, restSeconds: 75,
+    description: "Squat while hugging a kettlebell at the chest — the counterweight grooves a beautifully upright squat pattern.",
+    formCues: ["Elbows track inside the knees", "Bell stays glued to the chest", "Stand tall and squeeze glutes at top"],
+    easierVariation: "bodyweight-squat", harderVariation: null
+  },
+
+  /* ---------- CORE (10) ---------- */
+  {
+    id: "dead-bug", name: "Dead Bug", emoji: "🪲", category: "core",
+    primaryMuscles: ["core"], secondaryMuscles: ["hip_flexors"],
+    difficulty: 1, equipment: "bodyweight", jointStress: [],
+    duration: null, reps: 10, restSeconds: 45,
+    description: "On your back, extend opposite arm and leg while keeping the lower back pinned to the floor — anti-extension core control.",
+    formCues: ["Lower back glued to the floor", "Move slowly, exhale on extension", "Opposite arm and leg together"],
+    easierVariation: "bird-dog", harderVariation: "hollow-body-hold"
+  },
+  {
+    id: "bird-dog", name: "Bird Dog", emoji: "🐕", category: "core",
+    primaryMuscles: ["core", "lower_back"], secondaryMuscles: ["glutes", "shoulders"],
+    difficulty: 1, equipment: "bodyweight", jointStress: ["wrists"],
+    duration: null, reps: 10, restSeconds: 45,
+    description: "From all fours, extend opposite arm and leg until parallel to the floor, pause, and return — spinal stability with zero strain.",
+    formCues: ["Imagine balancing a cup on your back", "Reach long, don't lift high", "Pause 2 seconds fully extended"],
+    easierVariation: null, harderVariation: "dead-bug"
+  },
+  {
+    id: "plank", name: "Plank", emoji: "🧗", category: "core",
+    primaryMuscles: ["core"], secondaryMuscles: ["shoulders", "glutes"],
+    difficulty: 2, equipment: "bodyweight", jointStress: ["shoulders", "lower_back"],
+    duration: 40, reps: null, restSeconds: 60,
+    description: "Forearm hold with a rigid straight body — the benchmark isometric for total-trunk endurance.",
+    formCues: ["Elbows under shoulders", "Squeeze glutes, tuck tailbone slightly", "Don't let hips sag or pike"],
+    easierVariation: "dead-bug", harderVariation: "rkc-plank"
+  },
+  {
+    id: "side-plank", name: "Side Plank", emoji: "📏", category: "core",
+    primaryMuscles: ["obliques", "core"], secondaryMuscles: ["shoulders", "glutes"],
+    difficulty: 2, equipment: "bodyweight", jointStress: ["shoulders"],
+    duration: 30, reps: null, restSeconds: 60,
+    description: "Balance on one forearm and the side of one foot, hips lifted high — lateral core strength. Switch sides halfway.",
+    formCues: ["Elbow under shoulder", "Hips stacked and lifted", "Body in one straight line head to heels"],
+    easierVariation: "plank", harderVariation: null
+  },
+  {
+    id: "rkc-plank", name: "RKC Plank", emoji: "🔥", category: "core",
+    primaryMuscles: ["core"], secondaryMuscles: ["glutes", "shoulders", "quads"],
+    difficulty: 3, equipment: "bodyweight", jointStress: ["shoulders", "lower_back"],
+    duration: 20, reps: null, restSeconds: 75,
+    description: "A plank with maximum full-body tension: squeeze everything and pull elbows toward toes. Ten seconds feels like a minute.",
+    formCues: ["Squeeze fists, glutes, quads at 100%", "Pull elbows and toes toward each other", "Exhale hard through pursed lips"],
+    easierVariation: "plank", harderVariation: null
+  },
+  {
+    id: "shoulder-tap-plank", name: "Shoulder Tap Plank", emoji: "👋", category: "core",
+    primaryMuscles: ["core", "obliques"], secondaryMuscles: ["shoulders", "triceps"],
+    difficulty: 3, equipment: "bodyweight", jointStress: ["wrists", "shoulders"],
+    duration: null, reps: 12, restSeconds: 60,
+    description: "From a high plank, tap each shoulder with the opposite hand while fighting to keep the hips dead still.",
+    formCues: ["Feet wider for more stability", "Hips don't rotate — that's the exercise", "Slow deliberate taps"],
+    easierVariation: "plank", harderVariation: "rkc-plank"
+  },
+  {
+    id: "hollow-body-hold", name: "Hollow Body Hold", emoji: "🍌", category: "core",
+    primaryMuscles: ["core", "hip_flexors"], secondaryMuscles: ["quads"],
+    difficulty: 3, equipment: "bodyweight", jointStress: ["lower_back"],
+    duration: 25, reps: null, restSeconds: 75,
+    description: "The gymnast's banana shape: lower back pressed down, shoulders and legs hovering off the floor.",
+    formCues: ["Lower back stays glued down", "Bend knees to scale it easier", "Arms by ears for full difficulty"],
+    easierVariation: "dead-bug", harderVariation: "v-up"
+  },
+  {
+    id: "leg-raises", name: "Leg Raises", emoji: "🪝", category: "core",
+    primaryMuscles: ["core", "hip_flexors"], secondaryMuscles: ["quads"],
+    difficulty: 2, equipment: "bodyweight", jointStress: ["lower_back"],
+    duration: null, reps: 10, restSeconds: 60,
+    description: "Lying flat, raise straight legs to vertical and lower them slowly without letting the lower back arch off the floor.",
+    formCues: ["Hands under hips if needed", "Lower slowly — that's the work", "Stop where the back starts arching"],
+    easierVariation: "dead-bug", harderVariation: "hollow-body-hold"
+  },
+  {
+    id: "bicycle-crunch", name: "Bicycle Crunch", emoji: "🚴", category: "core",
+    primaryMuscles: ["obliques", "core"], secondaryMuscles: ["hip_flexors"],
+    difficulty: 2, equipment: "bodyweight", jointStress: ["lower_back"],
+    duration: null, reps: 16, restSeconds: 60,
+    description: "Alternate driving opposite elbow toward opposite knee in a slow pedaling motion — rotation under control.",
+    formCues: ["Slow and controlled beats fast", "Shoulder blade lifts, not just the elbow", "Extend the straight leg fully"],
+    easierVariation: "dead-bug", harderVariation: "leg-raises"
+  },
+  {
+    id: "v-up", name: "V-Up", emoji: "✌️", category: "core",
+    primaryMuscles: ["core", "hip_flexors"], secondaryMuscles: ["quads"],
+    difficulty: 3, equipment: "bodyweight", jointStress: ["lower_back"],
+    duration: null, reps: 8, restSeconds: 75,
+    description: "Fold the body in half: straight arms and legs rise together to meet over the hips, then lower with control.",
+    formCues: ["Reach hands toward toes", "Legs stay straight", "Don't crash down between reps"],
+    easierVariation: "leg-raises", harderVariation: null
+  },
+
+  /* ---------- COOLDOWN / STRETCH (7) ---------- */
+  {
+    id: "childs-pose", name: "Child's Pose", emoji: "🧸", category: "cooldown",
+    primaryMuscles: ["lower_back", "lats"], secondaryMuscles: ["hips", "shoulders"],
+    difficulty: 1, equipment: "bodyweight", jointStress: ["knees"],
+    duration: 45, reps: null, restSeconds: 5,
+    description: "Kneel and fold forward, arms stretched long, forehead resting toward the floor — a full-back decompression.",
+    formCues: ["Hips sink toward heels", "Reach fingertips far forward", "Breathe deep into the lower back"],
+    easierVariation: null, harderVariation: null
+  },
+  {
+    id: "pigeon-stretch", name: "Pigeon Stretch", emoji: "🕊️", category: "cooldown",
+    primaryMuscles: ["glutes", "hips"], secondaryMuscles: ["hip_flexors"],
+    difficulty: 2, equipment: "bodyweight", jointStress: ["knees", "lower_back"],
+    duration: 60, reps: null, restSeconds: 5,
+    description: "One shin folded across the floor in front, back leg extended behind — a deep glute and hip opener. Switch sides halfway.",
+    formCues: ["Square the hips forward", "Fold forward to deepen", "Back leg straight behind you"],
+    easierVariation: "figure-four-stretch", harderVariation: null
+  },
+  {
+    id: "hip-flexor-stretch", name: "Hip Flexor Stretch", emoji: "🏹", category: "cooldown",
+    primaryMuscles: ["hip_flexors"], secondaryMuscles: ["quads"],
+    difficulty: 1, equipment: "bodyweight", jointStress: ["knees"],
+    duration: 60, reps: null, restSeconds: 5,
+    description: "Half-kneeling lunge position: tuck the tailbone and shift forward until the front of the back hip opens. Switch sides halfway.",
+    formCues: ["Squeeze the back-leg glute", "Tuck the pelvis before shifting forward", "Torso tall, no leaning back"],
+    easierVariation: null, harderVariation: null
+  },
+  {
+    id: "chest-opener", name: "Chest Opener", emoji: "🦋", category: "cooldown",
+    primaryMuscles: ["chest"], secondaryMuscles: ["shoulders", "biceps"],
+    difficulty: 1, equipment: "bodyweight", jointStress: ["shoulders"],
+    duration: 40, reps: null, restSeconds: 5,
+    description: "Clasp hands behind the back and lift them away from the body while opening the chest skyward.",
+    formCues: ["Squeeze shoulder blades together", "Lift the sternum, not the chin", "Keep breathing — don't hold tension"],
+    easierVariation: null, harderVariation: null
+  },
+  {
+    id: "hamstring-stretch", name: "Hamstring Stretch", emoji: "🎯", category: "cooldown",
+    primaryMuscles: ["hamstrings"], secondaryMuscles: ["calves", "lower_back"],
+    difficulty: 1, equipment: "bodyweight", jointStress: [],
+    duration: 60, reps: null, restSeconds: 5,
+    description: "Seated with one leg extended, hinge forward from the hips toward the toes. Switch legs halfway.",
+    formCues: ["Hinge at the hips, flat back", "Reach the chest, not the head, to the leg", "Flex the foot to deepen"],
+    easierVariation: null, harderVariation: null
+  },
+  {
+    id: "figure-four-stretch", name: "Figure-Four Stretch", emoji: "4️⃣", category: "cooldown",
+    primaryMuscles: ["glutes", "hips"], secondaryMuscles: ["lower_back"],
+    difficulty: 1, equipment: "bodyweight", jointStress: ["knees"],
+    duration: 60, reps: null, restSeconds: 5,
+    description: "On your back, cross one ankle over the opposite knee and pull the supporting thigh toward you. Switch sides halfway.",
+    formCues: ["Keep the crossed knee pushed open", "Head and shoulders stay relaxed on the floor", "Pull from behind the thigh"],
+    easierVariation: null, harderVariation: "pigeon-stretch"
+  },
+  {
+    id: "spinal-twist", name: "Spinal Twist", emoji: "🌪️", category: "cooldown",
+    primaryMuscles: ["lower_back", "obliques"], secondaryMuscles: ["glutes", "chest"],
+    difficulty: 1, equipment: "bodyweight", jointStress: ["lower_back"],
+    duration: 60, reps: null, restSeconds: 5,
+    description: "Lying on your back, drop bent knees to one side while shoulders stay flat — a gentle rotational release. Switch sides halfway.",
+    formCues: ["Both shoulders stay on the floor", "Let gravity do the work", "Look away from the knees"],
+    easierVariation: null, harderVariation: null
+  }
+];
+
+/* =========================================================================
+   SECTION 3 — STORAGE LAYER (localStorage, all access wrapped in try/catch)
+   Keys per spec:
+     cali_profile       — user profile (permanent)
+     cali_equipment     — equipment inventory (permanent)
+     cali_log_detail    — full session detail (rolling 14 days)
+     cali_log_lifetime  — lightweight record (forever)
+     cali_quotes_index  — date + quote index (daily reset)
+   ========================================================================= */
+
+const STORAGE_KEYS = {
+  profile:     'cali_profile',
+  equipment:   'cali_equipment',
+  logDetail:   'cali_log_detail',
+  logLifetime: 'cali_log_lifetime',
+  quotesIndex: 'cali_quotes_index'
+};
+
+const FOURTEEN_DAYS_MS = 14 * 24 * 60 * 60 * 1000;
+
+function storageRead(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw === null ? fallback : JSON.parse(raw);
+  } catch (err) {
+    console.warn('[storage] read failed for', key, err);
+    return fallback;
+  }
+}
+
+function storageWrite(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+    return true;
+  } catch (err) {
+    console.warn('[storage] write failed for', key, err);
+    return false;
+  }
+}
+
+/* ---------- Profile ---------- */
+
+function defaultProfile() {
+  return {
+    fitnessLevel: 'beginner',            // 'beginner' | 'intermediate' | 'advanced'
+    jointFlags: {                        // true = protect this joint
+      shoulders: false,
+      knees: false,
+      lower_back: false,
+      wrists: false
+    },
+    durationMode: 'fixed',               // 'fixed' | 'progressive'
+    fixedDurationMins: 30,               // 15 | 30 | 45 | 60
+    createdAt: Date.now()
+  };
+}
+
+function loadProfile()       { return storageRead(STORAGE_KEYS.profile, null); }
+function saveProfile(p)      { return storageWrite(STORAGE_KEYS.profile, p); }
+
+/* First-run detection: no profile stored yet. */
+function isFirstRun()        { return loadProfile() === null; }
+
+/* ---------- Equipment ---------- */
+
+function defaultEquipment() {
+  return {
+    bodyweight: true,                    // always on, cannot be disabled
+    pullup_bar: false,
+    dip_bars: false,
+    bands: { light: false, medium: false, heavy: false },
+    kettlebells: [],                     // owned weights in kg, e.g. [16, 24]
+    rings: false,
+    jump_rope: false,
+    custom: []                           // [{ name: string, enabled: boolean }]
+  };
+}
+
+function loadEquipment()     { return storageRead(STORAGE_KEYS.equipment, defaultEquipment()); }
+function saveEquipment(eq) {
+  eq.bodyweight = true;                  // enforce: bodyweight can never be disabled
+  return storageWrite(STORAGE_KEYS.equipment, eq);
+}
+
+/* Maps the equipment inventory to the exercise `equipment` enum. */
+function ownsEquipment(equipment, requirement) {
+  switch (requirement) {
+    case 'bodyweight': return true;
+    case 'pullup_bar': return !!equipment.pullup_bar;
+    case 'dip_bars':   return !!equipment.dip_bars;
+    case 'rings':      return !!equipment.rings;
+    case 'bands':      return !!(equipment.bands && (equipment.bands.light || equipment.bands.medium || equipment.bands.heavy));
+    case 'kettlebell': return Array.isArray(equipment.kettlebells) && equipment.kettlebells.length > 0;
+    default:           return false;
+  }
+}
+
+/* ---------- Session logs (two-layer history) ---------- */
+
+/* Detail log: full session objects, pruned to a rolling 14-day window. */
+function loadDetailLog() {
+  const log = storageRead(STORAGE_KEYS.logDetail, []);
+  const cutoff = Date.now() - FOURTEEN_DAYS_MS;
+  const pruned = log.filter(entry => entry.ts >= cutoff);
+  if (pruned.length !== log.length) storageWrite(STORAGE_KEYS.logDetail, pruned);
+  return pruned;
+}
+
+/* Lifetime log: lightweight entries, kept forever. */
+function loadLifetimeLog() { return storageRead(STORAGE_KEYS.logLifetime, []); }
+
+/* Append a completed session to both layers.
+   `session` = { exercises: [{id, sets, duration|reps}], durationMins, feedback } */
+function logSession(session) {
+  const now = Date.now();
+
+  const detail = loadDetailLog();
+  detail.push({
+    ts: now,
+    durationMins: session.durationMins,
+    feedback: session.feedback,                       // 'easy' | 'good' | 'hard'
+    exercises: session.exercises                      // full per-exercise detail
+  });
+  storageWrite(STORAGE_KEYS.logDetail, detail);
+
+  const lifetime = loadLifetimeLog();
+  lifetime.push({
+    ts: now,
+    date: new Date(now).toLocaleDateString(),
+    durationMins: session.durationMins,
+    muscleGroups: muscleGroupsForExerciseIds(session.exercises.map(e => e.id)),
+    feedback: session.feedback,
+    exerciseIds: session.exercises.map(e => e.id),
+    milestone: false                                  // future use
+  });
+  storageWrite(STORAGE_KEYS.logLifetime, lifetime);
+}
+
+function muscleGroupsForExerciseIds(ids) {
+  const groups = new Set();
+  ids.forEach(id => {
+    const ex = EXERCISE_BY_ID[id];
+    if (ex) ex.primaryMuscles.forEach(m => groups.add(m));
+  });
+  return Array.from(groups);
+}
+
+/* True if a session was already logged today (drives the Today tab state). */
+function sessionCompletedToday() {
+  const today = new Date().toLocaleDateString();
+  return loadLifetimeLog().some(entry => entry.date === today);
+}
+
+/* ---------- Quote of the day (date-seeded, persisted) ---------- */
+
+function quoteOfTheDay() {
+  const today = new Date().toLocaleDateString();
+  const stored = storageRead(STORAGE_KEYS.quotesIndex, null);
+  if (stored && stored.date === today && Number.isInteger(stored.index) && QUOTES[stored.index]) {
+    return QUOTES[stored.index];
+  }
+  // Deterministic seed from the date string so refreshes within a day agree
+  // even if the write below fails (e.g. private browsing).
+  let seed = 0;
+  for (let i = 0; i < today.length; i++) seed = (seed * 31 + today.charCodeAt(i)) >>> 0;
+  const index = seed % QUOTES.length;
+  storageWrite(STORAGE_KEYS.quotesIndex, { date: today, index });
+  return QUOTES[index];
+}
+
+/* =========================================================================
+   SECTION 4 — SUGGESTION ENGINE
+   ========================================================================= */
+
+const EXERCISE_BY_ID = {};
+EXERCISES.forEach(ex => { EXERCISE_BY_ID[ex.id] = ex; });
+
+const MAIN_CATEGORIES = ['push', 'pull', 'legs', 'core'];
+
+const LEVEL_CONFIG = {
+  beginner:     { maxDifficulty: 1, sets: 2, baseProgressiveMins: 20 },
+  intermediate: { maxDifficulty: 2, sets: 3, baseProgressiveMins: 30 },
+  advanced:     { maxDifficulty: 3, sets: 3, baseProgressiveMins: 40 }
+};
+
+const TRANSITION_SECONDS = 15;   // moving between exercises / reading cues
+const SECONDS_PER_REP    = 3;
+
+/* ---------- Step 2: filter the exercise pool ----------
+   Removes exercises requiring unowned equipment.
+   Flags (does NOT remove) joint-contraindicated exercises. */
+function buildExercisePool(profile, equipment) {
+  return EXERCISES
+    .filter(ex => ownsEquipment(equipment, ex.equipment))
+    .map(ex => ({
+      exercise: ex,
+      contraindicated: ex.jointStress.some(joint => profile.jointFlags[joint])
+    }));
+}
+
+/* ---------- Step 3: muscle group fatigue map ----------
+   Looks at the rolling 14-day detail log; groups worked in the last 48h
+   get their selection priority reduced. */
+function buildFatigueMap(detailLog) {
+  const fatigue = {};   // muscle -> weight multiplier (1 = fresh)
+  const now = Date.now();
+  detailLog.forEach(entry => {
+    const ageHours = (now - entry.ts) / (1000 * 60 * 60);
+    if (ageHours > 48) return;
+    const groups = muscleGroupsForExerciseIds(entry.exercises.map(e => e.id));
+    // Linear recovery: just-worked = 0.25x priority, 48h old = back to ~1x.
+    const penalty = 0.25 + 0.75 * (ageHours / 48);
+    groups.forEach(g => {
+      fatigue[g] = Math.min(fatigue[g] === undefined ? 1 : fatigue[g], penalty);
+    });
+  });
+  return fatigue;
+}
+
+function exerciseFreshness(exercise, fatigueMap) {
+  // Average the fatigue multiplier across the exercise's primary muscles.
+  if (exercise.primaryMuscles.length === 0) return 1;
+  let total = 0;
+  exercise.primaryMuscles.forEach(m => { total += (fatigueMap[m] !== undefined ? fatigueMap[m] : 1); });
+  return total / exercise.primaryMuscles.length;
+}
+
+/* ---------- Step 4: difficulty feedback ----------
+   Walks the detail log oldest -> newest and accumulates a volume multiplier:
+     Too Easy  -> +10%        Too Hard -> -10%
+     Just Right -> +5% every 3rd consecutive 'good' (slow progressive overload)
+   Returns { volumeMultiplier, lastFeedback }. Clamped to a sane range. */
+function computeFeedbackAdjustment(detailLog) {
+  let multiplier = 1.0;
+  let goodStreak = 0;
+  let lastFeedback = null;
+  const ordered = detailLog.slice().sort((a, b) => a.ts - b.ts);
+  ordered.forEach(entry => {
+    lastFeedback = entry.feedback;
+    if (entry.feedback === 'easy')      { multiplier *= 1.10; goodStreak = 0; }
+    else if (entry.feedback === 'hard') { multiplier *= 0.90; goodStreak = 0; }
+    else if (entry.feedback === 'good') {
+      goodStreak += 1;
+      if (goodStreak % 3 === 0) multiplier *= 1.05;
+    }
+  });
+  return {
+    volumeMultiplier: Math.min(1.6, Math.max(0.6, multiplier)),
+    lastFeedback
+  };
+}
+
+/* Step variations up/down based on the most recent feedback, respecting
+   the user's level cap and equipment. */
+function applyVariationStep(exercise, lastFeedback, maxDifficulty, equipment, jointFlags) {
+  const isSafe = ex => !ex.jointStress.some(j => jointFlags[j]);
+  if (lastFeedback === 'easy' && exercise.harderVariation) {
+    const harder = EXERCISE_BY_ID[exercise.harderVariation];
+    if (harder && harder.difficulty <= maxDifficulty + 1 &&
+        ownsEquipment(equipment, harder.equipment) && isSafe(harder)) {
+      return harder;
+    }
+  }
+  if (lastFeedback === 'hard' && exercise.easierVariation) {
+    const easier = EXERCISE_BY_ID[exercise.easierVariation];
+    if (easier && ownsEquipment(equipment, easier.equipment) && isSafe(easier)) return easier;
+  }
+  return exercise;
+}
+
+/* ---------- Progressive mode duration logic ----------
+   Base by level, +2 min per completed session in the 14-day window,
+   capped at 60. Scales back 20% if the recent trend is 'too hard'. */
+function progressiveDurationMins(profile, detailLog) {
+  const base = LEVEL_CONFIG[profile.fitnessLevel].baseProgressiveMins;
+  let mins = base + detailLog.length * 2;
+  const recent = detailLog.slice(-3);
+  const hardCount = recent.filter(e => e.feedback === 'hard').length;
+  if (recent.length >= 2 && hardCount >= 2) mins = Math.round(mins * 0.8);
+  return Math.max(15, Math.min(60, mins));
+}
+
+function targetDurationMins(profile, detailLog) {
+  return profile.durationMode === 'progressive'
+    ? progressiveDurationMins(profile, detailLog)
+    : profile.fixedDurationMins;
+}
+
+/* ---------- Time estimation ---------- */
+
+function estimateExerciseSeconds(exercise, sets) {
+  const workPerSet = exercise.duration !== null
+    ? exercise.duration
+    : (exercise.reps || 0) * SECONDS_PER_REP;
+  const rest = exercise.restSeconds * Math.max(0, sets - 1);
+  return sets * workPerSet + rest + TRANSITION_SECONDS;
+}
+
+/* Scale volume (reps or duration) by the feedback multiplier. */
+function scaledPrescription(exercise, sets, volumeMultiplier) {
+  const p = { id: exercise.id, name: exercise.name, sets, duration: null, reps: null };
+  if (exercise.duration !== null) {
+    p.duration = Math.max(10, Math.round(exercise.duration * volumeMultiplier / 5) * 5);
+  } else {
+    p.reps = Math.max(3, Math.round(exercise.reps * volumeMultiplier));
+  }
+  return p;
+}
+
+/* ---------- Weighted random pick (freshness- and difficulty-aware) ---------- */
+
+function weightedPick(candidates, fatigueMap, maxDifficulty) {
+  const weighted = candidates.map(c => {
+    let w = exerciseFreshness(c.exercise, fatigueMap);
+    const d = c.exercise.difficulty;
+    // Prefer exercises at the user's level; tolerate +1 at low weight,
+    // and progressively down-weight exercises far below the level.
+    if (d > maxDifficulty + 1) w = 0;
+    else if (d > maxDifficulty) w *= 0.15;
+    else if (d < maxDifficulty) w *= Math.pow(0.45, maxDifficulty - d);
+    return { c, w };
+  }).filter(x => x.w > 0);
+
+  // Joint-contraindicated exercises stay in the pool (flagged, per spec —
+  // visible in the Library and available via manual swap) but are never
+  // auto-suggested. If a category has no safe options left, the session
+  // fills from other categories instead.
+  const pickFrom = weighted.filter(x => !x.c.contraindicated);
+
+  const total = pickFrom.reduce((sum, x) => sum + x.w, 0);
+  if (total === 0 || pickFrom.length === 0) return null;
+  let roll = Math.random() * total;
+  for (const x of pickFrom) {
+    roll -= x.w;
+    if (roll <= 0) return x.c;
+  }
+  return pickFrom[pickFrom.length - 1].c;
+}
+
+function pickN(pool, n, fatigueMap, maxDifficulty) {
+  const remaining = pool.slice();
+  const picked = [];
+  while (picked.length < n && remaining.length > 0) {
+    const choice = weightedPick(remaining, fatigueMap, maxDifficulty);
+    if (!choice) break;
+    picked.push(choice);
+    remaining.splice(remaining.indexOf(choice), 1);
+  }
+  return picked;
+}
+
+/* ---------- Step 5/6: build the full session ---------- */
+
+function suggestSession(overrides) {
+  // Step 1 — load user state (overrides allow Shuffle previews and testing
+  // without touching localStorage)
+  const o = overrides || {};
+  const profile   = o.profile   || loadProfile() || defaultProfile();
+  const equipment = o.equipment || loadEquipment();
+  const detailLog = o.detailLog || loadDetailLog();
+
+  const level         = LEVEL_CONFIG[profile.fitnessLevel];
+  const maxDifficulty = level.maxDifficulty;
+  const setsPerMain   = level.sets;
+
+  // Step 2 — filtered pool
+  const pool = buildExercisePool(profile, equipment);
+  const byCategory = {};
+  pool.forEach(c => {
+    (byCategory[c.exercise.category] = byCategory[c.exercise.category] || []).push(c);
+  });
+
+  // Step 3 — fatigue map from last 14 days
+  const fatigueMap = buildFatigueMap(detailLog);
+
+  // Step 4 — feedback adjustment
+  const { volumeMultiplier, lastFeedback } = computeFeedbackAdjustment(detailLog);
+
+  // Duration target (fixed or progressive)
+  const targetMins = targetDurationMins(profile, detailLog);
+  const budgetSeconds = targetMins * 60;
+  let usedSeconds = 0;
+
+  // Step 5a — warm-up: always 2-3
+  const warmupCount = budgetSeconds >= 35 * 60 ? 3 : 2;
+  const warmups = pickN(byCategory.warmup || [], warmupCount, {}, 3)
+    .map(c => {
+      const p = scaledPrescription(c.exercise, 1, 1);   // warmups are not volume-scaled
+      usedSeconds += estimateExerciseSeconds(c.exercise, 1);
+      return Object.assign(p, { category: 'warmup', contraindicated: c.contraindicated });
+    });
+
+  // Step 5c (reserved first) — cooldown: always 2-3
+  const cooldownCount = budgetSeconds >= 35 * 60 ? 3 : 2;
+  const cooldowns = pickN(byCategory.cooldown || [], cooldownCount, {}, 3)
+    .map(c => {
+      const p = scaledPrescription(c.exercise, 1, 1);
+      usedSeconds += estimateExerciseSeconds(c.exercise, 1);
+      return Object.assign(p, { category: 'cooldown', contraindicated: c.contraindicated });
+    });
+
+  // Step 5b — main block: one balanced pass through push/pull/legs/core,
+  // weighted away from fatigued groups, then fill remaining time.
+  const main = [];
+  const pickedIds = new Set();
+
+  function addMainExercise(category) {
+    const candidates = (byCategory[category] || []).filter(c => !pickedIds.has(c.exercise.id));
+    if (candidates.length === 0) return false;
+    let choice = weightedPick(candidates, fatigueMap, maxDifficulty);
+    if (!choice) return false;
+
+    // Apply variation stepping from last feedback
+    let ex = applyVariationStep(choice.exercise, lastFeedback, maxDifficulty, equipment, profile.jointFlags);
+    if (pickedIds.has(ex.id)) ex = choice.exercise;
+    if (pickedIds.has(ex.id)) return false;
+
+    const cost = estimateExerciseSeconds(ex, setsPerMain);
+    if (usedSeconds + cost > budgetSeconds) return false;
+
+    usedSeconds += cost;
+    pickedIds.add(ex.id);
+    const contra = ex.jointStress.some(j => profile.jointFlags[j]);
+    main.push(Object.assign(
+      scaledPrescription(ex, setsPerMain, volumeMultiplier),
+      { category: ex.category, equipment: ex.equipment, difficulty: ex.difficulty, contraindicated: contra }
+    ));
+    return true;
+  }
+
+  // Balanced first pass — categories ordered by average freshness (most rested first)
+  const orderedCategories = MAIN_CATEGORIES.slice().sort((a, b) => {
+    const avg = cat => {
+      const list = byCategory[cat] || [];
+      if (list.length === 0) return 0;
+      return list.reduce((s, c) => s + exerciseFreshness(c.exercise, fatigueMap), 0) / list.length;
+    };
+    return avg(b) - avg(a);
+  });
+  orderedCategories.forEach(cat => addMainExercise(cat));
+
+  // Fill remaining time, cycling categories, freshest first.
+  // `cursor` advances on every attempt so an empty category can't stall the loop.
+  let cursor = 0;
+  let safety = 40;
+  let stalled = 0;
+  while (usedSeconds < budgetSeconds - 90 && safety-- > 0 && stalled < orderedCategories.length) {
+    const cat = orderedCategories[cursor % orderedCategories.length];
+    cursor += 1;
+    stalled = addMainExercise(cat) ? 0 : stalled + 1;
+  }
+
+  // Step 6 — ordered list
+  return {
+    targetMins,
+    estimatedMins: Math.round(usedSeconds / 60),
+    volumeMultiplier: Math.round(volumeMultiplier * 100) / 100,
+    lastFeedback,
+    focus: sessionFocusLabel(main),
+    warmup: warmups,
+    main,
+    cooldown: cooldowns
+  };
+}
+
+/* Human-readable focus label for the Today tab, e.g. "Full Body / Push Focus" */
+function sessionFocusLabel(main) {
+  if (main.length === 0) return 'Recovery';
+  const counts = {};
+  main.forEach(p => { counts[p.category] = (counts[p.category] || 0) + 1; });
+  const categories = Object.keys(counts);
+  if (categories.length >= 3) {
+    const top = categories.sort((a, b) => counts[b] - counts[a])[0];
+    const labels = { push: 'Push', pull: 'Pull', legs: 'Legs', core: 'Core' };
+    return counts[top] > 1 ? `Full Body / ${labels[top]} Focus` : 'Full Body';
+  }
+  const labels = { push: 'Push', pull: 'Pull', legs: 'Legs', core: 'Core' };
+  return categories.map(c => labels[c]).join(' + ');
+}
+
+/* =========================================================================
+   SECTION 5 — PASS 1 SELF-TEST
+   Validates the database and runs the engine, printing a suggested
+   session to the console. Remove or gate behind a flag in Pass 2.
+   ========================================================================= */
+
+function pass1SelfTest() {
+  console.log('%cCalisthenics Trainer — Pass 1 self-test', 'font-weight:bold');
+
+  /* --- Data integrity checks --- */
+  const ids = new Set();
+  const problems = [];
+  EXERCISES.forEach(ex => {
+    if (ids.has(ex.id)) problems.push(`duplicate id: ${ex.id}`);
+    ids.add(ex.id);
+    if (ex.easierVariation && !EXERCISE_BY_ID[ex.easierVariation])
+      problems.push(`${ex.id}: easierVariation "${ex.easierVariation}" not found`);
+    if (ex.harderVariation && !EXERCISE_BY_ID[ex.harderVariation])
+      problems.push(`${ex.id}: harderVariation "${ex.harderVariation}" not found`);
+    if ((ex.duration === null) === (ex.reps === null))
+      problems.push(`${ex.id}: must have exactly one of duration or reps`);
+  });
+  const categoryCounts = {};
+  EXERCISES.forEach(ex => { categoryCounts[ex.category] = (categoryCounts[ex.category] || 0) + 1; });
+
+  console.log(`Exercises: ${EXERCISES.length}`, categoryCounts);
+  console.log(`Quotes: ${QUOTES.length}`);
+  console.log(problems.length === 0
+    ? '✅ Data integrity: all ids unique, all variation links valid, duration/reps exclusive'
+    : '❌ Data problems:', problems.length === 0 ? '' : problems);
+
+  /* --- First-run + quote --- */
+  console.log(`First run (no cali_profile): ${isFirstRun()}`);
+  const q = quoteOfTheDay();
+  console.log(`Quote of the day: "${q.text}"${q.author ? ' — ' + q.author : ''}`);
+
+  /* --- Engine run ---
+     If no profile exists yet (first run), test with a temporary in-memory
+     profile WITHOUT saving it, so onboarding still triggers in Pass 2. */
+  const realProfile = loadProfile();
+  const testProfile = realProfile || Object.assign(defaultProfile(), {
+    fitnessLevel: 'intermediate',
+    fixedDurationMins: 30
+  });
+  if (!realProfile) {
+    console.log('No saved profile — running engine with a temporary intermediate/30min test profile (not saved).');
+  }
+  printSession(suggestSession(realProfile ? undefined : { profile: testProfile }));
+
+  function printSession(s) {
+    console.log(`\nSuggested session — ${s.focus}`);
+    console.log(`Target: ${s.targetMins} min | Estimated: ~${s.estimatedMins} min | Volume multiplier: ${s.volumeMultiplier} | Last feedback: ${s.lastFeedback || 'none'}`);
+    const fmt = p => `${p.name} — ${p.sets} × ${p.duration !== null ? p.duration + 's' : p.reps + ' reps'}${p.contraindicated ? ' ⚠ joint flag' : ''}`;
+    console.log('Warm-up:');
+    s.warmup.forEach(p => console.log('  • ' + fmt(p)));
+    console.log('Main:');
+    s.main.forEach(p => console.log('  • ' + fmt(p)));
+    console.log('Cooldown:');
+    s.cooldown.forEach(p => console.log('  • ' + fmt(p)));
+  }
+}
+if (DEBUG) pass1SelfTest();
+
+/* =========================================================================
+   SECTION 6 — UI HELPERS, ICONS, STATE
+   ========================================================================= */
+
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, ch => (
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]
+  ));
+}
+
+function fmtClock(ms) {
+  const total = Math.max(0, Math.ceil(ms / 1000));
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  return m + ':' + String(s).padStart(2, '0');
+}
+
+const MUSCLE_LABELS = {
+  chest: 'Chest', shoulders: 'Shoulders', triceps: 'Triceps', biceps: 'Biceps',
+  lats: 'Lats', upper_back: 'Upper back', lower_back: 'Lower back', traps: 'Traps',
+  core: 'Core', obliques: 'Obliques', glutes: 'Glutes', quads: 'Quads',
+  hamstrings: 'Hamstrings', calves: 'Calves', hip_flexors: 'Hip flexors',
+  hips: 'Hips', adductors: 'Adductors', forearms: 'Forearms', spine: 'Spine',
+  neck: 'Neck', ankles: 'Ankles'
+};
+function muscleLabel(m) { return MUSCLE_LABELS[m] || m; }
+
+const JOINT_LABELS = { shoulders: 'Shoulders', knees: 'Knees', lower_back: 'Lower back', wrists: 'Wrists' };
+const EQUIPMENT_LABELS = {
+  bodyweight: 'Bodyweight', pullup_bar: 'Pull-up bar', dip_bars: 'Dip bars',
+  bands: 'Resistance bands', kettlebell: 'Kettlebell', rings: 'Rings'
+};
+const CATEGORY_LABELS = { warmup: 'Warm-up', push: 'Push', pull: 'Pull', legs: 'Legs', core: 'Core', cooldown: 'Cooldown' };
+
+/* Inline SVG icons (24x24, stroke-based) */
+const ICONS = {
+  home:  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10.5V20h13v-9.5"/></svg>',
+  play:  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M10 8.5v7l5.5-3.5z"/></svg>',
+  book:  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 18.5A2.5 2.5 0 0 1 6.5 16H20"/></svg>',
+  chart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4v16h16"/><path d="M8 16v-5M12 16V8M16 16v-3"/></svg>',
+  gear:  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M21.2 12h-3M5.8 12h-3M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1M18.5 18.5l-2.1-2.1M7.6 7.6 5.5 5.5"/></svg>',
+  warn:  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5 21.5 20h-19z"/><path d="M12 9.5v5"/><circle cx="12" cy="17.2" r=".4" fill="currentColor"/></svg>',
+  check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7"/></svg>'
+};
+
+const NOTES_KEY = 'cali_notes';   // Pass 2 extension: Progress tab personal notes
+
+/* UI state — in-memory only; persistent data lives in the Pass 1 storage layer. */
+const UI = {
+  tab: 'today',
+  suggestion: null,          // today's suggested session (regenerated on shuffle / profile change)
+  showAnotherSession: false, // Today tab: user tapped "Log Another Session"
+  player: null,              // active session player state
+  lib: { muscle: 'all', equipment: 'all', difficulty: 'all', open: {} },
+  onb: null,                 // onboarding state when first run
+  sheet: null                // bottom sheet: { kind: 'swap', candidates: [...] }
+};
+
+function getSuggestion() {
+  if (!UI.suggestion) UI.suggestion = suggestSession();
+  return UI.suggestion;
+}
+
+/* =========================================================================
+   SECTION 7 — TODAY TAB
+   ========================================================================= */
+
+function prescriptionRx(p) {
+  const vol = p.duration !== null ? p.duration + 's' : p.reps + ' reps';
+  return p.sets > 1 ? p.sets + ' × ' + vol : vol;
+}
+
+function viewToday() {
+  const q = quoteOfTheDay();
+  const todayStr = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+  let h = '<header class="tab-head"><h1>Today</h1><div class="sub">' + esc(todayStr) + '</div></header>';
+
+  h += '<section class="card quote-card" aria-label="Quote of the day">'
+     + '<span class="quote-mark" aria-hidden="true">&ldquo;</span>'
+     + '<div class="quote-text">' + esc(q.text) + '</div>'
+     + (q.author ? '<div class="quote-author">&mdash; ' + esc(q.author) + '</div>' : '')
+     + '</section>';
+
+  if (sessionCompletedToday() && !UI.showAnotherSession) {
+    const today = new Date().toLocaleDateString();
+    const entries = loadLifetimeLog().filter(e => e.date === today);
+    const mins = entries.reduce((s, e) => s + e.durationMins, 0);
+    const exCount = entries.reduce((s, e) => s + e.exerciseIds.length, 0);
+    const fb = { easy: 'Too easy', good: 'Just right', hard: 'Too hard' }[entries[entries.length - 1].feedback] || '';
+    h += '<section class="card">'
+       + '<div class="eyebrow">Session complete</div>'
+       + '<h2 style="margin:6px 0 10px;font-size:21px;">Nice work today <span aria-hidden="true">&#10003;</span></h2>'
+       + '<div class="stat-grid">'
+       + '<div class="stat"><div class="v">' + entries.length + '</div><div class="k">Session' + (entries.length > 1 ? 's' : '') + '</div></div>'
+       + '<div class="stat"><div class="v">' + mins + '</div><div class="k">Minutes</div></div>'
+       + '<div class="stat"><div class="v">' + exCount + '</div><div class="k">Exercises</div></div>'
+       + '<div class="stat"><div class="v" style="font-size:17px;line-height:1.9;">' + esc(fb) + '</div><div class="k">Felt like</div></div>'
+       + '</div>'
+       + '<div class="btn-row"><button class="btn btn-secondary" data-action="log-another">Log Another Session</button></div>'
+       + '</section>';
+    return h;
+  }
+
+  const s = getSuggestion();
+  const total = s.warmup.length + s.main.length + s.cooldown.length;
+  h += '<section class="card" aria-label="Suggested workout">'
+     + '<div class="eyebrow">Suggested workout</div>'
+     + '<h2 style="margin:6px 0 2px;font-size:21px;">' + esc(s.focus) + '</h2>'
+     + '<div class="meta-row">'
+     + '<span class="chip">~' + s.estimatedMins + ' min</span>'
+     + '<span class="chip">' + total + ' exercises</span>'
+     + '<span class="chip">' + ICONS.check + ' Warm-up &amp; cooldown</span>'
+     + '</div>';
+
+  const row = p => '<div class="x-row">'
+    + '<span class="x-emoji" aria-hidden="true">' + (EXERCISE_BY_ID[p.id] ? EXERCISE_BY_ID[p.id].emoji : '') + '</span>'
+    + '<span class="x-name">' + esc(p.name) + '</span>'
+    + '<span class="x-rx">' + prescriptionRx(p) + '</span>'
+    + '</div>';
+  h += '<div style="margin-top:8px;">';
+  s.warmup.forEach(p => { h += row(p); });
+  s.main.forEach(p => { h += row(p); });
+  s.cooldown.forEach(p => { h += row(p); });
+  h += '</div>';
+
+  h += '<div class="btn-row">'
+     + '<button class="btn btn-primary" data-action="start-workout">Start Workout</button>'
+     + '<button class="btn btn-secondary" data-action="shuffle" style="flex:0 0 110px;">Shuffle</button>'
+     + '</div></section>';
+  return h;
+}
+
+/* =========================================================================
+   SECTION 8 — SESSION TAB (WORKOUT PLAYER)
+   ========================================================================= */
+
+const PHASE_ORDER = ['warmup', 'main', 'cooldown'];
+const PHASE_LABELS = { warmup: 'Warm-up', main: 'Exercise', cooldown: 'Cooldown' };
+
+function startWorkout() {
+  const s = getSuggestion();
+  UI.player = {
+    session: s,
+    phase: 'warmup',
+    idx: 0,
+    setNum: 1,
+    mode: 'ready',          // 'ready' | 'work' | 'rest' | 'done-ex'
+    timer: null,            // { endsAt, remainMs, total, running, kind }
+    startedAt: Date.now(),
+    completedCount: 0,
+    lastClockText: ''
+  };
+  UI.tab = 'session';
+  render();
+}
+
+function playerList(pl) { return pl.session[pl.phase]; }
+function playerRx(pl)   { return playerList(pl)[pl.idx]; }
+function playerEx(pl)   { return EXERCISE_BY_ID[playerRx(pl).id]; }
+
+function startTimer(pl, seconds, kind) {
+  const ms = seconds * 1000;
+  pl.timer = { total: ms, remainMs: ms, endsAt: Date.now() + ms, running: true, kind };
+}
+function pauseTimer(pl) {
+  if (!pl.timer || !pl.timer.running) return;
+  pl.timer.remainMs = Math.max(0, pl.timer.endsAt - Date.now());
+  pl.timer.running = false;
+}
+function resumeTimer(pl) {
+  if (!pl.timer || pl.timer.running) return;
+  pl.timer.endsAt = Date.now() + pl.timer.remainMs;
+  pl.timer.running = true;
+}
+
+/* 250ms drift-corrected tick. Patches only the ring + clock; no re-render. */
+function playerTick() {
+  const pl = UI.player;
+  if (!pl || !pl.timer || !pl.timer.running) return;
+  const remain = pl.timer.endsAt - Date.now();
+  updateRingDom(pl, remain);
+  if (remain <= 0) {
+    pl.timer.running = false;
+    onTimerDone(pl);
+  }
+}
+
+function updateRingDom(pl, remainMs) {
+  const clockEl = document.getElementById('clock');
+  const ringEl = document.getElementById('ring-fg');
+  if (clockEl) {
+    const text = fmtClock(remainMs);
+    if (text !== pl.lastClockText) {   // touch the aria-live node once per second
+      pl.lastClockText = text;
+      clockEl.textContent = text;
+    }
+  }
+  if (ringEl && pl.timer) {
+    const frac = Math.max(0, Math.min(1, remainMs / pl.timer.total));
+    const C = 2 * Math.PI * 86;
+    ringEl.style.strokeDashoffset = String(C * (1 - frac));
+  }
+}
+
+function onTimerDone(pl) {
+  if (pl.timer.kind === 'rest') {
+    // Rest finished -> next set begins
+    pl.setNum += 1;
+    const ex = playerEx(pl);
+    if (ex.duration !== null) {
+      pl.mode = 'work';
+      startTimer(pl, scaledWorkSeconds(pl), 'work');
+    } else {
+      pl.mode = 'ready';
+      pl.timer = null;
+    }
+  } else {
+    // Work timer finished -> set complete
+    onSetComplete(pl);
+  }
+  render();
+}
+
+function scaledWorkSeconds(pl) {
+  const rx = playerRx(pl);
+  return rx.duration !== null ? rx.duration : 0;
+}
+
+function onSetComplete(pl) {
+  const rx = playerRx(pl);
+  if (pl.phase === 'main' && pl.setNum < rx.sets) {
+    pl.mode = 'rest';
+    startTimer(pl, playerEx(pl).restSeconds, 'rest');   // rest auto-starts per spec
+  } else {
+    pl.mode = 'done-ex';
+    pl.timer = null;
+  }
+  render();
+}
+
+function playerNext(pl) {
+  pl.completedCount += 1;
+  pl.idx += 1;
+  pl.setNum = 1;
+  pl.mode = 'ready';
+  pl.timer = null;
+  pl.lastClockText = '';
+  if (pl.idx >= playerList(pl).length) {
+    const pi = PHASE_ORDER.indexOf(pl.phase);
+    if (pi < PHASE_ORDER.length - 1) {
+      pl.phase = PHASE_ORDER[pi + 1];
+      pl.idx = 0;
+    } else {
+      pl.phase = 'done';
+      pl.elapsedMins = Math.max(1, Math.round((Date.now() - pl.startedAt) / 60000));
+    }
+  }
+  render();
+}
+
+/* Swap candidates: same category, equipment owned, not already in the session.
+   Joint-flagged options stay visible with a warning (manual choice). */
+function swapCandidates(pl) {
+  const profile = loadProfile() || defaultProfile();
+  const equipment = loadEquipment();
+  const current = playerRx(pl);
+  const inSession = new Set(
+    pl.session.warmup.concat(pl.session.main, pl.session.cooldown).map(p => p.id)
+  );
+  return buildExercisePool(profile, equipment)
+    .filter(c => c.exercise.category === playerEx(pl).category)
+    .filter(c => !inSession.has(c.exercise.id) && c.exercise.id !== current.id);
+}
+
+function applySwap(pl, newId) {
+  const ex = EXERCISE_BY_ID[newId];
+  const s = getSuggestion();
+  const { volumeMultiplier } = computeFeedbackAdjustment(loadDetailLog());
+  const profile = loadProfile() || defaultProfile();
+  const sets = pl.phase === 'main' ? LEVEL_CONFIG[profile.fitnessLevel].sets : 1;
+  const p = scaledPrescription(ex, sets, pl.phase === 'main' ? volumeMultiplier : 1);
+  p.category = ex.category;
+  p.equipment = ex.equipment;
+  p.difficulty = ex.difficulty;
+  p.contraindicated = ex.jointStress.some(j => profile.jointFlags[j]);
+  playerList(pl)[pl.idx] = p;
+  pl.setNum = 1; pl.mode = 'ready'; pl.timer = null;
+  UI.sheet = null;
+  render();
+}
+
+function viewSession() {
+  const pl = UI.player;
+  let h = '<header class="tab-head"><h1>Session</h1></header>';
+
+  if (!pl) {
+    return h + '<section class="card" style="text-align:center;">'
+      + '<p class="notice" style="margin:8px 0 14px;">No active session. Start today&rsquo;s suggested workout to begin.</p>'
+      + '<button class="btn btn-primary" data-action="start-workout">Start Today&rsquo;s Workout</button>'
+      + '</section>';
+  }
+
+  if (pl.phase === 'done') return viewSessionComplete(pl);
+
+  const list = playerList(pl);
+  const rx = playerRx(pl);
+  const ex = playerEx(pl);
+  const phaseIdx = PHASE_ORDER.indexOf(pl.phase);
+
+  // Phase progress track
+  h += '<div class="phase-track" aria-hidden="true">';
+  PHASE_ORDER.forEach((p, i) => {
+    h += '<span class="' + (i < phaseIdx ? 'done' : i === phaseIdx ? 'now' : '') + '"></span>';
+  });
+  h += '</div>';
+
+  h += '<section class="card player">';
+  h += '<div class="eyebrow">' + PHASE_LABELS[pl.phase] + ' ' + (pl.idx + 1) + ' of ' + list.length + '</div>';
+  h += '<div class="x-big-emoji" aria-hidden="true">' + ex.emoji + '</div>';
+  h += '<h2>' + esc(ex.name) + '</h2>';
+
+  // Meta chips
+  h += '<div class="meta-row" style="justify-content:center;">';
+  if (pl.phase === 'main') {
+    h += '<span class="chip" aria-label="Difficulty ' + ex.difficulty + ' of 3">'
+       + '<span class="diff-dots">'
+       + [1,2,3].map(d => '<i class="' + (d <= ex.difficulty ? 'on' : '') + '"></i>').join('')
+       + '</span></span>';
+    if (ex.equipment !== 'bodyweight') {
+      h += '<span class="chip">' + esc(EQUIPMENT_LABELS[ex.equipment]) + '</span>';
+    }
+    if (rx.contraindicated) h += '<span class="chip warn">' + ICONS.warn + ' Joint flag</span>';
+  }
+  const muscles = (pl.phase === 'warmup' || pl.phase === 'cooldown')
+    ? ex.primaryMuscles : ex.primaryMuscles.slice(0, 3);
+  muscles.forEach(m => { h += '<span class="chip">' + esc(muscleLabel(m)) + '</span>'; });
+  h += '</div>';
+
+  // Body: timer ring / rep display / rest
+  const isTimed = rx.duration !== null;
+  if (pl.mode === 'rest') {
+    h += ringMarkup(pl, 'Rest', true);
+    h += '<div class="set-ind">Next: set ' + (pl.setNum + 1) + ' of ' + rx.sets + '</div>';
+    h += '<div class="btn-row"><button class="btn btn-secondary" data-action="skip-rest">Skip Rest</button></div>';
+  } else if (isTimed) {
+    h += ringMarkup(pl, pl.phase === 'cooldown' ? 'Hold' : 'Work', false);
+    if (pl.phase === 'main' && rx.sets > 1) h += '<div class="set-ind">Set ' + pl.setNum + ' of ' + rx.sets + '</div>';
+    if (pl.mode === 'ready') {
+      h += '<div class="btn-row"><button class="btn btn-primary" data-action="start-set">Start' + (rx.sets > 1 ? ' Set ' + pl.setNum : '') + '</button></div>';
+    } else if (pl.mode === 'work') {
+      h += '<div class="btn-row">'
+         + '<button class="btn btn-secondary" data-action="' + (pl.timer && pl.timer.running ? 'pause-set' : 'resume-set') + '">'
+         + (pl.timer && pl.timer.running ? 'Pause' : 'Resume') + '</button></div>';
+    }
+  } else {
+    h += '<div class="rep-display"><div class="n">' + rx.reps + '</div><div class="l">reps</div></div>';
+    if (pl.phase === 'main' && rx.sets > 1) h += '<div class="set-ind">Set ' + pl.setNum + ' of ' + rx.sets + '</div>';
+    if (pl.mode !== 'done-ex') {
+      h += '<div class="btn-row"><button class="btn btn-primary" data-action="set-done">'
+         + (pl.phase === 'main' ? 'Set Done' : 'Done') + '</button></div>';
+    }
+  }
+
+  // Cues
+  h += '<ul class="cue-list">' + ex.formCues.map(c => '<li>' + esc(c) + '</li>').join('') + '</ul>';
+  h += '</section>';
+
+  // Next button (long-press to swap during main)
+  const nextLabel = pl.mode === 'done-ex' ? 'Next' : 'Skip / Next';
+  h += '<button class="btn ' + (pl.mode === 'done-ex' ? 'btn-primary' : 'btn-secondary') + '" id="btn-next" data-action="next"'
+     + (pl.phase === 'main' ? ' data-longpress="swap" aria-label="Next exercise. Long press to swap this exercise."' : '')
+     + '>' + nextLabel + '</button>';
+  if (pl.phase === 'main') {
+    h += '<p class="notice" style="text-align:center;margin-top:8px;">Hold the button to swap this exercise</p>';
+  }
+  h += '<button class="btn btn-ghost" data-action="quit-session">End session without saving</button>';
+
+  // Visually-hidden live region announcing timer state changes sparsely
+  h += '<div class="visually-hidden" aria-live="polite" id="live-note"></div>';
+
+  if (UI.sheet && UI.sheet.kind === 'swap') h += viewSwapSheet();
+  return h;
+}
+
+function ringMarkup(pl, label, resting) {
+  const C = 2 * Math.PI * 86;
+  let remain;
+  if (pl.timer) {
+    remain = pl.timer.running ? pl.timer.endsAt - Date.now() : pl.timer.remainMs;
+  } else {
+    remain = scaledWorkSeconds(pl) * 1000;
+  }
+  const frac = pl.timer ? Math.max(0, Math.min(1, remain / pl.timer.total)) : 1;
+  pl.lastClockText = fmtClock(remain);
+  return '<div class="ring-wrap' + (resting ? ' resting' : '') + '">'
+    + '<svg width="196" height="196" viewBox="0 0 196 196" aria-hidden="true">'
+    + '<circle class="ring-bg" cx="98" cy="98" r="86" fill="none" stroke-width="10"/>'
+    + '<circle class="ring-fg" id="ring-fg" cx="98" cy="98" r="86" fill="none" stroke-width="10" stroke-linecap="round" '
+    + 'stroke-dasharray="' + C.toFixed(1) + '" stroke-dashoffset="' + (C * (1 - frac)).toFixed(1) + '"/>'
+    + '</svg>'
+    + '<div class="ring-center">'
+    + '<div class="clock" id="clock" role="timer" aria-live="polite">' + pl.lastClockText + '</div>'
+    + '<div class="clock-label">' + esc(label) + '</div>'
+    + '</div></div>';
+}
+
+function viewSwapSheet() {
+  const pl = UI.player;
+  const cands = UI.sheet.candidates;
+  let h = '<div class="sheet-backdrop" data-action="close-sheet"></div>'
+        + '<div class="sheet" role="dialog" aria-label="Swap exercise">'
+        + '<h3>Swap ' + esc(playerEx(pl).name) + ' for&hellip;</h3>';
+  if (cands.length === 0) h += '<p class="notice">No alternatives available in this category.</p>';
+  cands.forEach(c => {
+    h += '<div class="x-row" data-action="swap-pick" data-id="' + c.exercise.id + '" role="button" tabindex="0">'
+       + '<span class="x-emoji" aria-hidden="true">' + c.exercise.emoji + '</span>'
+       + '<span class="x-name">' + esc(c.exercise.name)
+       + (c.contraindicated ? ' <span class="warn-ic">' + ICONS.warn + '</span>' : '') + '</span>'
+       + '<span class="x-rx">' + ['','Easy','Medium','Hard'][c.exercise.difficulty] + '</span>'
+       + '</div>';
+  });
+  h += '<button class="btn btn-secondary" data-action="close-sheet" style="margin-top:10px;">Cancel</button></div>';
+  return h;
+}
+
+function viewSessionComplete(pl) {
+  const total = pl.session.warmup.length + pl.session.main.length + pl.session.cooldown.length;
+  let h = '<header class="tab-head"><h1>Session Complete</h1></header>';
+  h += '<section class="card" style="text-align:center;">'
+     + '<div style="font-size:48px;" aria-hidden="true">&#127942;</div>'
+     + '<div class="stat-grid" style="margin-top:12px;text-align:left;">'
+     + '<div class="stat"><div class="v">' + pl.elapsedMins + '</div><div class="k">Minutes</div></div>'
+     + '<div class="stat"><div class="v">' + pl.completedCount + ' / ' + total + '</div><div class="k">Exercises</div></div>'
+     + '</div>'
+     + '<div class="eyebrow" style="margin:18px 0 10px;">How did it feel?</div>'
+     + '<div class="btn-row">'
+     + '<button class="btn btn-secondary" data-action="feedback" data-fb="easy">Too Easy</button>'
+     + '<button class="btn btn-primary" data-action="feedback" data-fb="good">Just Right</button>'
+     + '<button class="btn btn-secondary" data-action="feedback" data-fb="hard">Too Hard</button>'
+     + '</div>'
+     + '<p class="notice" style="margin-top:12px;">Your answer tunes the next suggestion.</p>'
+     + '</section>';
+  return h;
+}
+
+/* =========================================================================
+   SECTION 9 — LIBRARY TAB
+   ========================================================================= */
+
+function libraryMuscles() {
+  const set = new Set();
+  EXERCISES.forEach(ex => ex.primaryMuscles.forEach(m => set.add(m)));
+  return Array.from(set).sort((a, b) => muscleLabel(a).localeCompare(muscleLabel(b)));
+}
+
+function viewLibrary() {
+  const profile = loadProfile() || defaultProfile();
+  const f = UI.lib;
+  let h = '<header class="tab-head"><h1>Library</h1>'
+        + '<div class="sub">' + EXERCISES.length + ' exercises</div></header>';
+
+  h += '<div class="filter-bar">'
+     + '<select data-action="lib-filter" data-key="muscle" aria-label="Filter by muscle group">'
+     + '<option value="all"' + (f.muscle === 'all' ? ' selected' : '') + '>All muscles</option>'
+     + libraryMuscles().map(m => '<option value="' + m + '"' + (f.muscle === m ? ' selected' : '') + '>' + esc(muscleLabel(m)) + '</option>').join('')
+     + '</select>'
+     + '<select data-action="lib-filter" data-key="equipment" aria-label="Filter by equipment">'
+     + '<option value="all"' + (f.equipment === 'all' ? ' selected' : '') + '>All equipment</option>'
+     + Object.keys(EQUIPMENT_LABELS).map(e => '<option value="' + e + '"' + (f.equipment === e ? ' selected' : '') + '>' + esc(EQUIPMENT_LABELS[e]) + '</option>').join('')
+     + '</select>'
+     + '<select data-action="lib-filter" data-key="difficulty" aria-label="Filter by difficulty">'
+     + '<option value="all"' + (f.difficulty === 'all' ? ' selected' : '') + '>Any level</option>'
+     + [1,2,3].map(d => '<option value="' + d + '"' + (f.difficulty === String(d) ? ' selected' : '') + '>' + ['','Easy','Medium','Hard'][d] + '</option>').join('')
+     + '</select></div>';
+
+  const list = EXERCISES.filter(ex =>
+    (f.muscle === 'all' || ex.primaryMuscles.indexOf(f.muscle) !== -1) &&
+    (f.equipment === 'all' || ex.equipment === f.equipment) &&
+    (f.difficulty === 'all' || String(ex.difficulty) === f.difficulty)
+  );
+  if (list.length === 0) h += '<p class="notice" style="text-align:center;">No exercises match these filters.</p>';
+
+  list.forEach(ex => {
+    const contra = ex.jointStress.some(j => profile.jointFlags[j]);
+    const open = !!UI.lib.open[ex.id];
+    h += '<section class="card lib-card" id="lib-' + ex.id + '">'
+       + '<button class="lib-head" data-action="lib-toggle" data-id="' + ex.id + '" aria-expanded="' + open + '">'
+       + '<span class="x-emoji" aria-hidden="true">' + ex.emoji + '</span>'
+       + '<span class="x-name">' + esc(ex.name)
+       + (contra ? ' <span class="warn-ic" title="Stresses a flagged joint">' + ICONS.warn + '</span>' : '')
+       + '</span>'
+       + '<span class="x-rx">' + CATEGORY_LABELS[ex.category] + ' &middot; ' + ['','Easy','Medium','Hard'][ex.difficulty] + '</span>'
+       + '</button>';
+    if (open) {
+      h += '<div class="lib-body">'
+         + '<p>' + esc(ex.description) + '</p>'
+         + '<div class="lib-sec">Form cues</div>'
+         + '<ul class="cue-list" style="margin:4px 0 0;max-width:none;">' + ex.formCues.map(c => '<li>' + esc(c) + '</li>').join('') + '</ul>'
+         + '<div class="lib-sec">Muscles</div>'
+         + '<div class="meta-row" style="margin-top:4px;">'
+         + ex.primaryMuscles.map(m => '<span class="chip">' + esc(muscleLabel(m)) + '</span>').join('')
+         + ex.secondaryMuscles.map(m => '<span class="chip" style="opacity:.65;">' + esc(muscleLabel(m)) + '</span>').join('')
+         + '</div>';
+      if (ex.equipment !== 'bodyweight') {
+        h += '<div class="lib-sec">Equipment</div><div class="meta-row" style="margin-top:4px;"><span class="chip">' + esc(EQUIPMENT_LABELS[ex.equipment]) + '</span></div>';
+      }
+      if (ex.jointStress.length > 0) {
+        h += '<div class="lib-sec">Joint stress</div><div class="meta-row" style="margin-top:4px;">'
+           + ex.jointStress.map(j => '<span class="chip' + (profile.jointFlags[j] ? ' warn' : '') + '">'
+             + (profile.jointFlags[j] ? ICONS.warn + ' ' : '') + esc(JOINT_LABELS[j]) + '</span>').join('')
+           + '</div>';
+      }
+      if (ex.easierVariation || ex.harderVariation) {
+        h += '<div class="lib-sec">Variations</div><div class="var-links">';
+        if (ex.easierVariation) h += '<button data-action="lib-goto" data-id="' + ex.easierVariation + '">&darr; Easier: ' + esc(EXERCISE_BY_ID[ex.easierVariation].name) + '</button>';
+        if (ex.harderVariation) h += '<button data-action="lib-goto" data-id="' + ex.harderVariation + '">&uarr; Harder: ' + esc(EXERCISE_BY_ID[ex.harderVariation].name) + '</button>';
+        h += '</div>';
+      }
+      h += '</div>';
+    }
+    h += '</section>';
+  });
+  return h;
+}
+
+/* =========================================================================
+   SECTION 10 — PROGRESS TAB
+   ========================================================================= */
+
+function dayStart(ts) { const d = new Date(ts); d.setHours(0, 0, 0, 0); return d.getTime(); }
+
+function computeStreaks() {
+  const days = Array.from(new Set(loadLifetimeLog().map(e => dayStart(e.ts)))).sort((a, b) => a - b);
+  const DAY = 86400000;
+  let longest = 0, run = 0, prev = null;
+  days.forEach(d => {
+    run = (prev !== null && d - prev === DAY) ? run + 1 : 1;
+    longest = Math.max(longest, run);
+    prev = d;
+  });
+  let current = 0;
+  const today = dayStart(Date.now());
+  const set = new Set(days);
+  let anchor = set.has(today) ? today : (set.has(today - DAY) ? today - DAY : null);
+  while (anchor !== null && set.has(anchor)) { current += 1; anchor -= DAY; }
+  return { current, longest };
+}
+
+function barsSvg(values, labels, height, maxOverride) {
+  const n = values.length;
+  const w = 320, gap = 3;
+  const bw = (w - gap * (n - 1)) / n;
+  const max = Math.max(maxOverride || 0, ...values, 1);
+  const chartH = height - 14;
+  let s = '<svg class="bars" viewBox="0 0 ' + w + ' ' + height + '" role="img" aria-label="Bar chart">';
+  values.forEach((v, i) => {
+    const bh = Math.round((v / max) * (chartH - 2));
+    const x = i * (bw + gap);
+    s += '<rect class="bar' + (v === 0 ? ' dim' : '') + '" x="' + x.toFixed(1) + '" y="' + (chartH - Math.max(bh, 2)) + '" width="' + bw.toFixed(1) + '" height="' + Math.max(bh, 2) + '" rx="2"/>';
+    if (labels[i]) s += '<text x="' + (x + bw / 2).toFixed(1) + '" y="' + (height - 3) + '" text-anchor="middle">' + esc(labels[i]) + '</text>';
+  });
+  return s + '</svg>';
+}
+
+function viewProgress() {
+  const detail = loadDetailLog();
+  const lifetime = loadLifetimeLog();
+  const DAY = 86400000;
+  const today = dayStart(Date.now());
+  let h = '<header class="tab-head"><h1>Progress</h1></header>';
+
+  /* --- 14-day engine window --- */
+  const dayMins = [], dayLabels = [];
+  for (let i = 13; i >= 0; i--) {
+    const d = today - i * DAY;
+    dayMins.push(detail.filter(e => dayStart(e.ts) === d).reduce((s, e) => s + e.durationMins, 0));
+    dayLabels.push(i % 2 === 0 ? new Date(d).toLocaleDateString(undefined, { weekday: 'narrow' }) : '');
+  }
+  const streaks = computeStreaks();
+  h += '<section class="card">'
+     + '<div class="eyebrow">Last 14 days &middot; engine window</div>'
+     + '<div style="margin:10px 0 6px;">' + barsSvg(dayMins, dayLabels, 90) + '</div>'
+     + '<div class="meta-row"><span class="chip">&#128293; ' + streaks.current + ' day streak</span>'
+     + '<span class="chip">' + detail.length + ' sessions in window</span></div>';
+
+  /* Muscle heatmap (drives rest logic) */
+  const heat = {};
+  detail.forEach(e => {
+    const ageDays = (Date.now() - e.ts) / DAY;
+    const w = Math.max(0, 1 - ageDays / 14);
+    muscleGroupsForExerciseIds(e.exercises.map(x => x.id)).forEach(m => {
+      heat[m] = (heat[m] || 0) + w;
+    });
+  });
+  const heatEntries = Object.keys(heat).sort((a, b) => heat[b] - heat[a]);
+  h += '<div class="lib-sec" style="margin-top:14px;">Recently worked</div>';
+  if (heatEntries.length === 0) {
+    h += '<p class="notice">No sessions yet &mdash; the heatmap fills in as you train.</p>';
+  } else {
+    const maxHeat = heat[heatEntries[0]];
+    h += '<div class="heat" style="margin-top:6px;">'
+       + heatEntries.map(m => {
+           const t = heat[m] / maxHeat;
+           return '<span class="chip" style="background:color-mix(in srgb, var(--accent) ' + Math.round(15 + t * 60) + '%, var(--surface2));">' + esc(muscleLabel(m)) + '</span>';
+         }).join('')
+       + '</div>';
+  }
+  h += '</section>';
+
+  /* --- Lifetime dashboard --- */
+  const totalMins = lifetime.reduce((s, e) => s + e.durationMins, 0);
+  h += '<section class="card"><div class="eyebrow">Lifetime</div>'
+     + '<div class="stat-grid" style="margin-top:10px;">'
+     + '<div class="stat"><div class="v">' + lifetime.length + '</div><div class="k">Total sessions</div></div>'
+     + '<div class="stat"><div class="v">' + (totalMins >= 120 ? (totalMins / 60).toFixed(1) + 'h' : totalMins + 'm') + '</div><div class="k">Total time</div></div>'
+     + '<div class="stat"><div class="v">' + streaks.current + '</div><div class="k">Current streak</div></div>'
+     + '<div class="stat"><div class="v">' + streaks.longest + '</div><div class="k">Longest streak</div></div>'
+     + '</div>';
+
+  // Most trained muscle groups
+  const counts = {};
+  lifetime.forEach(e => e.muscleGroups.forEach(m => { counts[m] = (counts[m] || 0) + 1; }));
+  const top = Object.keys(counts).sort((a, b) => counts[b] - counts[a]).slice(0, 6);
+  h += '<div class="lib-sec" style="margin-top:14px;">Most trained</div>';
+  if (top.length === 0) {
+    h += '<p class="notice">Complete a session to start the breakdown.</p>';
+  } else {
+    const maxC = counts[top[0]];
+    top.forEach(m => {
+      h += '<div class="hbar-row"><span class="hl">' + esc(muscleLabel(m)) + '</span>'
+         + '<span class="ht"><span class="hf" style="width:' + Math.round(counts[m] / maxC * 100) + '%;"></span></span>'
+         + '<span class="hv">' + counts[m] + '</span></div>';
+    });
+  }
+
+  // Volume trend — sessions per week, last 12 weeks
+  const weekCounts = [], weekLabels = [];
+  for (let i = 11; i >= 0; i--) {
+    const start = today - (i * 7 + 6) * DAY;
+    const end = today - i * 7 * DAY + DAY;
+    weekCounts.push(lifetime.filter(e => e.ts >= start && e.ts < end).length);
+    weekLabels.push(i === 0 ? 'now' : (i % 3 === 0 ? '-' + i + 'w' : ''));
+  }
+  h += '<div class="lib-sec" style="margin-top:14px;">Sessions per week &middot; 12 weeks</div>'
+     + '<div style="margin-top:6px;">' + barsSvg(weekCounts, weekLabels, 74) + '</div>';
+  h += '</section>';
+
+  /* Personal notes (stored under cali_notes) */
+  const notes = storageRead(NOTES_KEY, '');
+  h += '<section class="card"><div class="eyebrow">Personal notes</div>'
+     + '<textarea data-action="notes" placeholder="Goals, niggles, milestones&hellip;" aria-label="Personal notes" style="margin-top:10px;">' + esc(notes) + '</textarea>'
+     + '</section>';
+  return h;
+}
+
+/* =========================================================================
+   SECTION 11 — PROFILE TAB (shared pieces reused by onboarding)
+   ========================================================================= */
+
+function segMarkup(action, options, selected, extra) {
+  return '<div class="seg">' + options.map(o =>
+    '<button data-action="' + action + '" data-val="' + o.val + '"' + (extra || '')
+    + (String(o.val) === String(selected) ? ' class="on"' : '') + ' aria-pressed="' + (String(o.val) === String(selected)) + '">'
+    + esc(o.label) + '</button>').join('') + '</div>';
+}
+
+function switchMarkup(action, on, label, note, extra, disabled) {
+  return '<div class="switch-row"><div><div class="switch-label">' + esc(label) + '</div>'
+    + (note ? '<div class="switch-note">' + esc(note) + '</div>' : '') + '</div>'
+    + '<button class="switch' + (on ? ' on' : '') + '" role="switch" aria-checked="' + !!on + '" aria-label="' + esc(label) + '"'
+    + ' data-action="' + action + '"' + (extra || '') + (disabled ? ' disabled' : '') + '></button></div>';
+}
+
+function equipmentMarkup(eq, prefix) {
+  let h = switchMarkup(prefix + 'eq-base', true, 'Bodyweight', 'Always available', '', true);
+  h += switchMarkup(prefix + 'eq', eq.pullup_bar, 'Pull-up bar', '', ' data-key="pullup_bar"');
+  h += switchMarkup(prefix + 'eq', eq.dip_bars, 'Dip bars', '', ' data-key="dip_bars"');
+  h += switchMarkup(prefix + 'eq', eq.rings, 'Gymnastics rings', '', ' data-key="rings"');
+  h += switchMarkup(prefix + 'eq', eq.jump_rope, 'Jump rope', '', ' data-key="jump_rope"');
+  h += switchMarkup(prefix + 'eq-band', eq.bands.light, 'Resistance band — light', '', ' data-key="light"');
+  h += switchMarkup(prefix + 'eq-band', eq.bands.medium, 'Resistance band — medium', '', ' data-key="medium"');
+  h += switchMarkup(prefix + 'eq-band', eq.bands.heavy, 'Resistance band — heavy', '', ' data-key="heavy"');
+
+  h += '<div class="switch-row" style="display:block;"><div class="switch-label">Kettlebells</div>'
+     + '<div class="switch-note">Weights you own, in kg</div>'
+     + '<div class="kbell-chips">'
+     + eq.kettlebells.map((kg, i) => '<span class="chip">' + kg + ' kg<button data-action="' + prefix + 'kbell-remove" data-i="' + i + '" aria-label="Remove ' + kg + ' kg kettlebell">&times;</button></span>').join('')
+     + '</div>'
+     + '<div class="inline-add">'
+     + '<input type="text" inputmode="decimal" id="' + prefix + 'kbell-input" placeholder="e.g. 16" aria-label="Kettlebell weight in kg">'
+     + '<button class="btn btn-secondary" data-action="' + prefix + 'kbell-add" style="padding:10px;">Add</button>'
+     + '</div></div>';
+
+  h += '<div class="switch-row" style="display:block;"><div class="switch-label">Custom equipment</div>';
+  eq.custom.forEach((c, i) => {
+    h += '<div class="switch-row"><div><div class="switch-label" style="font-weight:600;">' + esc(c.name) + '</div></div>'
+       + '<div style="display:flex;gap:8px;align-items:center;">'
+       + '<button class="switch' + (c.enabled ? ' on' : '') + '" role="switch" aria-checked="' + !!c.enabled + '" aria-label="' + esc(c.name) + '" data-action="' + prefix + 'custom-toggle" data-i="' + i + '"></button>'
+       + '<button class="btn btn-ghost" style="padding:4px 8px;" data-action="' + prefix + 'custom-remove" data-i="' + i + '" aria-label="Remove ' + esc(c.name) + '">&times;</button>'
+       + '</div></div>';
+  });
+  h += '<div class="inline-add">'
+     + '<input type="text" id="' + prefix + 'custom-input" placeholder="e.g. parallettes" aria-label="Custom equipment name">'
+     + '<button class="btn btn-secondary" data-action="' + prefix + 'custom-add" style="padding:10px;">Add</button>'
+     + '</div></div>';
+  return h;
+}
+
+function viewProfile() {
+  const p = loadProfile() || defaultProfile();
+  const eq = loadEquipment();
+  let h = '<header class="tab-head"><h1>Profile</h1></header>';
+
+  h += '<section class="card"><div class="eyebrow">Fitness level</div><div style="margin-top:10px;">'
+     + segMarkup('prof-level', [
+        { val: 'beginner', label: 'Beginner' },
+        { val: 'intermediate', label: 'Intermediate' },
+        { val: 'advanced', label: 'Advanced' }
+      ], p.fitnessLevel)
+     + '</div></section>';
+
+  h += '<section class="card"><div class="eyebrow">Session duration</div><div style="margin-top:10px;">'
+     + segMarkup('prof-durmode', [
+        { val: 'fixed', label: 'Fixed' },
+        { val: 'progressive', label: 'Progressive' }
+      ], p.durationMode);
+  if (p.durationMode === 'fixed') {
+    h += '<div style="margin-top:10px;">'
+       + segMarkup('prof-durmins', [15, 30, 45, 60].map(m => ({ val: m, label: m + ' min' })), p.fixedDurationMins)
+       + '</div>';
+  } else {
+    h += '<p class="notice" style="margin:10px 0 0;">Duration adapts to your feedback history, capped at 60 minutes.</p>';
+  }
+  h += '</div></section>';
+
+  h += '<section class="card"><div class="eyebrow">Joint flags</div>'
+     + '<p class="notice" style="margin:6px 0 4px;">Flagged joints are protected: stressing exercises are excluded from suggestions and marked in the Library.</p>'
+     + Object.keys(JOINT_LABELS).map(j =>
+        switchMarkup('prof-joint', p.jointFlags[j], JOINT_LABELS[j], '', ' data-key="' + j + '"')
+      ).join('')
+     + '</section>';
+
+  h += '<section class="card"><div class="eyebrow">Equipment inventory</div>'
+     + equipmentMarkup(eq, 'prof-') + '</section>';
+  return h;
+}
+
+/* =========================================================================
+   SECTION 12 — FIRST-RUN ONBOARDING (6 steps)
+   ========================================================================= */
+
+function viewOnboarding() {
+  const o = UI.onb;
+  let dots = '<div class="onb-dots" aria-label="Step ' + o.step + ' of 6">'
+    + [1,2,3,4,5,6].map(i => '<i class="' + (i <= o.step ? 'on' : '') + '"></i>').join('') + '</div>';
+  let body = '', title = '', lead = '', foot = '';
+
+  if (o.step === 1) {
+    title = 'Calisthenics Trainer';
+    lead = 'Adaptive bodyweight workouts that fit your level, your equipment, and your joints. Everything stays on this device.';
+    body = '<div style="font-size:56px;text-align:center;margin:30px 0;" aria-hidden="true">&#129336;</div>';
+    foot = '<button class="btn btn-primary" data-action="onb-next">Get Started</button>';
+  } else if (o.step === 2) {
+    title = 'Your level';
+    lead = 'Sets the difficulty and starting volume of suggested workouts.';
+    body = '<div class="choice-list">' + [
+      ['beginner', 'Beginner', 'New to training or returning after a long break'],
+      ['intermediate', 'Intermediate', 'Comfortable with push-ups, squats, and planks'],
+      ['advanced', 'Advanced', 'Training consistently; pull-ups and dips are familiar']
+    ].map(c => '<button class="choice' + (o.profile.fitnessLevel === c[0] ? ' on' : '') + '" data-action="onb-level" data-val="' + c[0] + '">'
+      + '<div class="t">' + c[1] + '</div><div class="d">' + c[2] + '</div></button>').join('') + '</div>';
+    foot = '<button class="btn btn-primary" data-action="onb-next">Continue</button>';
+  } else if (o.step === 3) {
+    title = 'Anything to protect?';
+    lead = 'Exercises that stress a flagged joint are kept out of suggestions and marked in the Library.';
+    body = Object.keys(JOINT_LABELS).map(j =>
+      switchMarkup('onb-joint', o.profile.jointFlags[j], JOINT_LABELS[j], '', ' data-key="' + j + '"')).join('');
+    foot = '<button class="btn btn-primary" data-action="onb-next">Continue</button>';
+  } else if (o.step === 4) {
+    title = 'Your equipment';
+    lead = 'Suggestions only use what you own. Bodyweight is always available.';
+    body = equipmentMarkup(o.equipment, 'onb-');
+    foot = '<button class="btn btn-primary" data-action="onb-next">Continue</button>';
+  } else if (o.step === 5) {
+    title = 'Session length';
+    lead = 'Fixed keeps every session the same length. Progressive adapts to your feedback, up to 60 minutes.';
+    body = segMarkup('onb-durmode', [
+        { val: 'fixed', label: 'Fixed' }, { val: 'progressive', label: 'Progressive' }
+      ], o.profile.durationMode);
+    if (o.profile.durationMode === 'fixed') {
+      body += '<div style="margin-top:12px;">'
+        + segMarkup('onb-durmins', [15, 30, 45, 60].map(m => ({ val: m, label: m + ' min' })), o.profile.fixedDurationMins)
+        + '</div>';
+    }
+    foot = '<button class="btn btn-primary" data-action="onb-next">Continue</button>';
+  } else {
+    title = 'You&rsquo;re set';
+    lead = 'Profile saved on this device. Your first suggested workout is ready on the Today tab.';
+    body = '<div style="font-size:56px;text-align:center;margin:30px 0;" aria-hidden="true">&#9989;</div>';
+    foot = '<button class="btn btn-primary" data-action="onb-finish">See Today&rsquo;s Workout</button>';
+  }
+
+  return '<div class="onb">' + dots
+    + '<h1>' + title + '</h1><p class="lead">' + lead + '</p>'
+    + '<div class="onb-body">' + body + '</div>'
+    + '<div class="onb-foot">' + foot
+    + (o.step > 1 && o.step < 6 ? '<button class="btn btn-ghost" data-action="onb-back">Back</button>' : '')
+    + '</div></div>';
+}
+
+/* =========================================================================
+   SECTION 13 — RENDER + EVENT HANDLING
+   ========================================================================= */
+
+const TABS = [
+  { id: 'today',    label: 'Today',    icon: 'home'  },
+  { id: 'session',  label: 'Session',  icon: 'play'  },
+  { id: 'library',  label: 'Library',  icon: 'book'  },
+  { id: 'progress', label: 'Progress', icon: 'chart' },
+  { id: 'profile',  label: 'Profile',  icon: 'gear'  }
+];
+
+function render() {
+  const app = document.getElementById('app');
+  const nav = document.getElementById('nav');
+
+  if (UI.onb) {
+    nav.hidden = true;
+    app.innerHTML = viewOnboarding();
+    app.scrollIntoView();
+    return;
+  }
+
+  nav.hidden = false;
+  document.getElementById('nav-inner').innerHTML = TABS.map(t =>
+    '<button data-action="tab" data-tab="' + t.id + '"' + (UI.tab === t.id ? ' class="active" aria-current="page"' : '')
+    + '>' + ICONS[t.icon] + '<span>' + t.label + '</span></button>').join('');
+
+  const views = { today: viewToday, session: viewSession, library: viewLibrary, progress: viewProgress, profile: viewProfile };
+  app.innerHTML = views[UI.tab]();
+  bindLongPress();
+}
+
+function switchTab(tab) {
+  UI.tab = tab;
+  window.scrollTo(0, 0);
+  render();
+}
+
+/* Long-press on the Next button opens the swap sheet (main phase only). */
+let lpTimer = null;
+let lpFired = false;
+function bindLongPress() {
+  const btn = document.getElementById('btn-next');
+  if (!btn || btn.dataset.longpress !== 'swap') return;
+  btn.addEventListener('pointerdown', () => {
+    lpFired = false;
+    lpTimer = setTimeout(() => {
+      lpFired = true;
+      UI.sheet = { kind: 'swap', candidates: swapCandidates(UI.player) };
+      render();
+    }, 550);
+  });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(evt =>
+    btn.addEventListener(evt, () => { clearTimeout(lpTimer); }));
+}
+
+function handleAction(target) {
+  const a = target.dataset.action;
+  const pl = UI.player;
+
+  switch (a) {
+    /* --- navigation --- */
+    case 'tab': switchTab(target.dataset.tab); break;
+
+    /* --- Today --- */
+    case 'shuffle': UI.suggestion = suggestSession(); render(); break;
+    case 'start-workout': startWorkout(); break;
+    case 'log-another': UI.showAnotherSession = true; UI.suggestion = suggestSession(); render(); break;
+
+    /* --- Session player --- */
+    case 'start-set':
+      pl.mode = 'work';
+      startTimer(pl, scaledWorkSeconds(pl), 'work');
+      render();
+      break;
+    case 'pause-set':  pauseTimer(pl); render(); break;
+    case 'resume-set': resumeTimer(pl); render(); break;
+    case 'set-done':   onSetComplete(pl); break;
+    case 'skip-rest':
+      pl.timer.running = false;
+      pl.timer.endsAt = Date.now();
+      onTimerDone(pl);
+      break;
+    case 'next':
+      if (lpFired) { lpFired = false; break; }   // long-press consumed this press
+      playerNext(pl);
+      break;
+    case 'quit-session':
+      if (window.confirm('End this session without saving it?')) {
+        UI.player = null;
+        switchTab('today');
+      }
+      break;
+    case 'close-sheet': UI.sheet = null; render(); break;
+    case 'swap-pick': applySwap(pl, target.dataset.id); break;
+    case 'feedback': {
+      const all = pl.session.warmup.concat(pl.session.main, pl.session.cooldown);
+      logSession({
+        durationMins: pl.elapsedMins,
+        feedback: target.dataset.fb,
+        exercises: all.map(p => ({ id: p.id, sets: p.sets, duration: p.duration, reps: p.reps }))
+      });
+      UI.player = null;
+      UI.suggestion = null;
+      UI.showAnotherSession = false;
+      switchTab('today');
+      break;
+    }
+
+    /* --- Library --- */
+    case 'lib-toggle': {
+      const id = target.dataset.id;
+      UI.lib.open[id] = !UI.lib.open[id];
+      render();
+      break;
+    }
+    case 'lib-goto': {
+      const id = target.dataset.id;
+      UI.lib = { muscle: 'all', equipment: 'all', difficulty: 'all', open: {} };
+      UI.lib.open[id] = true;
+      render();
+      const el = document.getElementById('lib-' + id);
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      break;
+    }
+
+    /* --- Profile (saves immediately, invalidates suggestion) --- */
+    case 'prof-level': profileEdit(p => { p.fitnessLevel = target.dataset.val; }); break;
+    case 'prof-durmode': profileEdit(p => { p.durationMode = target.dataset.val; }); break;
+    case 'prof-durmins': profileEdit(p => { p.fixedDurationMins = Number(target.dataset.val); }); break;
+    case 'prof-joint': profileEdit(p => { p.jointFlags[target.dataset.key] = !p.jointFlags[target.dataset.key]; }); break;
+    case 'prof-eq': equipmentEdit(eq => { eq[target.dataset.key] = !eq[target.dataset.key]; }); break;
+    case 'prof-eq-band': equipmentEdit(eq => { eq.bands[target.dataset.key] = !eq.bands[target.dataset.key]; }); break;
+    case 'prof-kbell-add': equipmentEdit(eq => { addKettlebell(eq, 'prof-kbell-input'); }); break;
+    case 'prof-kbell-remove': equipmentEdit(eq => { eq.kettlebells.splice(Number(target.dataset.i), 1); }); break;
+    case 'prof-custom-add': equipmentEdit(eq => { addCustom(eq, 'prof-custom-input'); }); break;
+    case 'prof-custom-toggle': equipmentEdit(eq => { const c = eq.custom[Number(target.dataset.i)]; c.enabled = !c.enabled; }); break;
+    case 'prof-custom-remove': equipmentEdit(eq => { eq.custom.splice(Number(target.dataset.i), 1); }); break;
+
+    /* --- Onboarding --- */
+    case 'onb-next': UI.onb.step += 1; render(); break;
+    case 'onb-back': UI.onb.step -= 1; render(); break;
+    case 'onb-level': UI.onb.profile.fitnessLevel = target.dataset.val; render(); break;
+    case 'onb-joint': { const k = target.dataset.key; UI.onb.profile.jointFlags[k] = !UI.onb.profile.jointFlags[k]; render(); break; }
+    case 'onb-durmode': UI.onb.profile.durationMode = target.dataset.val; render(); break;
+    case 'onb-durmins': UI.onb.profile.fixedDurationMins = Number(target.dataset.val); render(); break;
+    case 'onb-eq': { const k = target.dataset.key; UI.onb.equipment[k] = !UI.onb.equipment[k]; render(); break; }
+    case 'onb-eq-band': { const k = target.dataset.key; UI.onb.equipment.bands[k] = !UI.onb.equipment.bands[k]; render(); break; }
+    case 'onb-kbell-add': addKettlebell(UI.onb.equipment, 'onb-kbell-input'); render(); break;
+    case 'onb-kbell-remove': UI.onb.equipment.kettlebells.splice(Number(target.dataset.i), 1); render(); break;
+    case 'onb-custom-add': addCustom(UI.onb.equipment, 'onb-custom-input'); render(); break;
+    case 'onb-custom-toggle': { const c = UI.onb.equipment.custom[Number(target.dataset.i)]; c.enabled = !c.enabled; render(); break; }
+    case 'onb-custom-remove': UI.onb.equipment.custom.splice(Number(target.dataset.i), 1); render(); break;
+    case 'onb-finish':
+      saveProfile(UI.onb.profile);
+      saveEquipment(UI.onb.equipment);
+      UI.onb = null;
+      UI.suggestion = null;
+      switchTab('today');
+      break;
+  }
+}
+
+function profileEdit(fn) {
+  const p = loadProfile() || defaultProfile();
+  fn(p);
+  saveProfile(p);
+  UI.suggestion = null;
+  render();
+}
+function equipmentEdit(fn) {
+  const eq = loadEquipment();
+  fn(eq);
+  saveEquipment(eq);
+  UI.suggestion = null;
+  render();
+}
+function addKettlebell(eq, inputId) {
+  const input = document.getElementById(inputId);
+  const kg = parseFloat(input && input.value);
+  if (!isFinite(kg) || kg <= 0 || kg > 200) return;
+  if (eq.kettlebells.indexOf(kg) === -1) {
+    eq.kettlebells.push(kg);
+    eq.kettlebells.sort((a, b) => a - b);
+  }
+}
+function addCustom(eq, inputId) {
+  const input = document.getElementById(inputId);
+  const name = (input && input.value || '').trim();
+  if (!name || name.length > 40) return;
+  eq.custom.push({ name, enabled: true });
+}
+
+/* Delegated events: clicks, selects, notes textarea. */
+let notesDebounce = null;
+function bindGlobalEvents() {
+  document.body.addEventListener('click', e => {
+    const target = e.target.closest('[data-action]');
+    if (target) handleAction(target);
+  });
+  document.body.addEventListener('keydown', e => {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[role="button"][data-action]')) {
+      e.preventDefault();
+      handleAction(e.target);
+    }
+  });
+  document.body.addEventListener('change', e => {
+    if (e.target.matches('select[data-action="lib-filter"]')) {
+      UI.lib[e.target.dataset.key] = e.target.value;
+      render();
+    }
+  });
+  document.body.addEventListener('input', e => {
+    if (e.target.matches('textarea[data-action="notes"]')) {
+      clearTimeout(notesDebounce);
+      const v = e.target.value.slice(0, 4000);
+      notesDebounce = setTimeout(() => { storageWrite(NOTES_KEY, v); }, 400);
+    }
+  });
+}
+
+/* =========================================================================
+   SECTION 14 — INIT
+   ========================================================================= */
+
+function initApp() {
+  if (isFirstRun()) {
+    UI.onb = { step: 1, profile: defaultProfile(), equipment: defaultEquipment() };
+  }
+  bindGlobalEvents();
+  setInterval(playerTick, 250);   // drift-corrected: compares endsAt to Date.now()
+  render();
+}
+
+if (typeof document !== 'undefined') {
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initApp);
+  } else {
+    initApp();
+  }
+}
+
+</script>
+</body>
+</html>
